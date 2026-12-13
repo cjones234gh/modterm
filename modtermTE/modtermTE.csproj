@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <Compile Include="..\modterm\BundledFonts.cs" Link="BundledFonts.cs" />
+    <Compile Include="..\modterm\ConfigurationFile.cs" Link="ConfigurationFile.cs" />
     <Compile Include="..\modterm\TerminalCursorStyles.cs" Link="TerminalCursorStyles.cs" />
   </ItemGroup>
 
@@ -28,6 +29,9 @@
     <Content Include="..\modterm\Assets\Fonts\BlexMonoNerdFontMono-Regular.ttf" Link="Assets\Fonts\BlexMonoNerdFontMono-Regular.ttf">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <None Include="..\modterm\Assets\DefaultThemes\*.json" Link="Assets\DefaultThemes\%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
 
 

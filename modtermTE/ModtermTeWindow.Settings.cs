@@ -30,21 +30,52 @@ namespace modtermTE
         private ComboBox? _themeCombo;
         private TextBlock? _themeHeader = null!;
         private bool _settingsUiReady;
+        private bool _showConfigLoadFailureDialog;
+        private string _configLoadFailureMessage = string.Empty;
 
         private void InitializeSettings()
         {
+            bool configFileExisted = File.Exists(_configurationStore.UserAppConfigPath);
             try
             {
                 _configuration = _configurationStore.LoadConfig();
             }
             catch
             {
-                _ = ShowSimpleDialogAsync(
-                    "Configuration Load Failed",
-                    "Your configuration failed to load. Using defaults; save when ready to write a new file.");
+                _configuration = _configurationStore.CreateDefault();
+                bool saved = false;
+                try
+                {
+                    _configurationStore.Save(_configuration);
+                    saved = true;
+                }
+                catch
+                {
+                }
+
+                if (configFileExisted)
+                {
+                    _showConfigLoadFailureDialog = true;
+                    _configLoadFailureMessage = saved
+                        ? "Your configuration failed to load. Default settings have been applied and saved."
+                        : "Your configuration failed to load. Default settings have been applied; save when ready to write a new file.";
+                    RootGrid.Loaded += RootGrid_LoadedShowConfigFailure;
+                }
             }
-            
+
             BuildSettingsUi();
+        }
+
+        private async void RootGrid_LoadedShowConfigFailure(object sender, RoutedEventArgs e)
+        {
+            RootGrid.Loaded -= RootGrid_LoadedShowConfigFailure;
+            if (!_showConfigLoadFailureDialog)
+            {
+                return;
+            }
+
+            _showConfigLoadFailureDialog = false;
+            await ShowSimpleDialogAsync("Configuration Load Failed", _configLoadFailureMessage);
         }
 
         private void BuildSettingsUi()

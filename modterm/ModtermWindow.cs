@@ -133,24 +133,21 @@ namespace modterm
             Directory.CreateDirectory(_userConfigDirectory);
             _userAppConfigPath = Path.Combine(_userConfigDirectory, "userAppConfig.json");
 
-            if (File.Exists(_userAppConfigPath))
+            CopyDefaultThemeFiles(overwriteExisting: false);
+
+            bool configFileExisted = File.Exists(_userAppConfigPath);
+            if (TryLoadUserConfiguration(out var loadedConfiguration))
             {
-                if (TryLoadUserConfiguration(out var loadedConfiguration))
-                {
-                    SetUserConfiguration(loadedConfiguration);
-                }
-                else
-                {
-                    _saveConfiguration = false;
-                    _showConfigLoadFailureDialog = true;
-                    SetUserConfiguration(GetDefaultAppConfiguration());
-                }
+                SetUserConfiguration(loadedConfiguration);
             }
             else
             {
-                CopyDefaultThemeFiles(overwriteExisting: false);
                 SetUserConfiguration(GetDefaultAppConfiguration());
-                WriteConfigurationToDisk(_uac);
+                TryWriteRecoveredConfiguration();
+                if (configFileExisted)
+                {
+                    _showConfigLoadFailureDialog = true;
+                }
             }
 
             LoadThemeNames();
@@ -223,13 +220,33 @@ namespace modterm
                 return;
             }
 
-            WriteConfigurationToDisk(_uac);
+            try
+            {
+                WriteConfigurationToDisk(_uac);
+            }
+            catch
+            {
+                _saveConfiguration = false;
+            }
         }
 
         private void WriteConfigurationToDisk(UserAppConfiguration configuration)
         {
             string json = JsonSerializer.Serialize(configuration, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(_userAppConfigPath, json);
+            ConfigurationFile.WriteAtomic(_userAppConfigPath, json);
+        }
+
+        private void TryWriteRecoveredConfiguration()
+        {
+            try
+            {
+                WriteConfigurationToDisk(_uac);
+                _saveConfiguration = true;
+            }
+            catch
+            {
+                _saveConfiguration = false;
+            }
         }
 
         private static string GetBundledDefaultThemesDirectory()
@@ -290,13 +307,18 @@ namespace modterm
             try
             {
                 string json = File.ReadAllText(_userAppConfigPath);
+                if (string.IsNullOrWhiteSpace(json))
+                {
+                    throw new InvalidDataException("User configuration file is empty.");
+                }
+
                 var loadedConfiguration = JsonSerializer.Deserialize<UserAppConfiguration>(json);
                 configuration = ValidateLoadedConfiguration(loadedConfiguration);
                 return true;
             }
             catch
             {
-                configuration = GetDefaultAppConfiguration();
+                configuration = null!;
                 return false;
             }
         }
@@ -434,6 +456,7 @@ namespace modterm
             _saveConfiguration = true;
             CopyDefaultThemeFiles(overwriteExisting: true);
             SetUserConfiguration(GetDefaultAppConfiguration());
+            TryWriteRecoveredConfiguration();
             ApplyCurrentUserConfiguration(applyWindowBounds: false);
             _mtr.InitializeDisplayLabels();
             RestartTerminalForLayoutChange();
@@ -488,22 +511,8 @@ namespace modterm
                 return;
             }
 
-            _saveConfiguration = false;
-            SetUserConfiguration(GetDefaultAppConfiguration());
-            _uac.WindowSize = currentWindowSize;
-            _uac.LastWindowLocation = currentWindowLocation;
-            ApplyCurrentUserConfiguration(applyWindowBounds: false);
-            _mtr.InitializeDisplayLabels();
-            LoadThemeNames();
-            InitializeFlyouts();
-            _mtr.UpdateTitleBarLabels();
-
-            if (HasTerminalShellChanged(previousConfiguration, _uac))
-            {
-                RestartTerminalForLayoutChange();
-            }
-
-            await ShowConfigurationLoadFailureDialogAsync();
+            await ShowConfigurationLoadFailureDialogAsync(
+                "Your configuration failed to load. Current settings were kept.");
         }
 
         private static bool HasTerminalShellChanged(UserAppConfiguration previousConfiguration, UserAppConfiguration nextConfiguration)
@@ -531,10 +540,13 @@ namespace modterm
             }
 
             _showConfigLoadFailureDialog = false;
-            await ShowConfigurationLoadFailureDialogAsync();
+            string content = _saveConfiguration
+                ? "Your configuration failed to load. Default settings have been applied and saved."
+                : "Your configuration failed to load. Default settings have been applied, but the configuration file could not be written. Visual changes won't be saved.";
+            await ShowConfigurationLoadFailureDialogAsync(content);
         }
 
-        private async Task ShowConfigurationLoadFailureDialogAsync()
+        private async Task ShowConfigurationLoadFailureDialogAsync(string content)
         {
             if (RootGrid.XamlRoot is null)
             {
@@ -544,7 +556,7 @@ namespace modterm
             var dialog = new ContentDialog
             {
                 Title = "Configuration Load Failed",
-                Content = "Your configration failed to load. Using the default, any visual changes won't be saved.",
+                Content = content,
                 CloseButtonText = "OK",
                 DefaultButton = ContentDialogButton.Close,
                 XamlRoot = RootGrid.XamlRoot

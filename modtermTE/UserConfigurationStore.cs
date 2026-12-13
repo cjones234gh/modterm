@@ -9,6 +9,8 @@ namespace modtermTE
 {
     internal sealed class UserConfigurationStore
     {
+        private const string DefaultThemeName = "Bluefang";
+
         public string UserConfigDirectory { get; }
         public string UserAppConfigPath { get; }
 
@@ -19,25 +21,89 @@ namespace modtermTE
                 "modterm");
             Directory.CreateDirectory(UserConfigDirectory);
             UserAppConfigPath = Path.Combine(UserConfigDirectory, "userAppConfig.json");
+            CopyDefaultThemeFiles(overwriteExisting: false);
         }
 
         public void Save(UserAppConfiguration configuration)
         {
             string json = JsonSerializer.Serialize(configuration, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(UserAppConfigPath, json);
+            modterm.ConfigurationFile.WriteAtomic(UserAppConfigPath, json);
         }
 
         public void SaveTheme(ThemeConfiguration themeConfiguration)
         {
             string themePath = Path.Combine(UserConfigDirectory, $"theme_{themeConfiguration.Name}.json");
             string themeJson = JsonSerializer.Serialize(themeConfiguration, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(themePath, themeJson);
+            modterm.ConfigurationFile.WriteAtomic(themePath, themeJson);
         }
 
         public UserAppConfiguration LoadConfig()
         {
             string json = File.ReadAllText(UserAppConfigPath);
-            return JsonSerializer.Deserialize<UserAppConfiguration>(json);
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                throw new InvalidDataException("User configuration file is empty.");
+            }
+
+            var configuration = JsonSerializer.Deserialize<UserAppConfiguration>(json);
+            if (configuration is null)
+            {
+                throw new InvalidDataException("User configuration deserialized to null.");
+            }
+
+            if (configuration.TerminalShell is null)
+            {
+                throw new InvalidDataException("Terminal shell is missing.");
+            }
+
+            if (configuration.ThemeConfiguration is null)
+            {
+                throw new InvalidDataException("Theme configuration is missing.");
+            }
+
+            if (configuration.ShellConfigurations is null)
+            {
+                throw new InvalidDataException("Shell configurations are missing.");
+            }
+
+            return configuration;
+        }
+
+        public UserAppConfiguration CreateDefault()
+        {
+            ThemeConfiguration theme;
+            try
+            {
+                theme = LoadTheme(DefaultThemeName);
+            }
+            catch
+            {
+                theme = new ThemeConfiguration { Name = DefaultThemeName };
+            }
+
+            return new UserAppConfiguration
+            {
+                LastWindowLocation = new Point(100, 100),
+                WindowSize = new Size(800, 600),
+                TerminalFont = modterm.BundledFonts.BlexMonoNerdFontFamilyName,
+                LabelFont = modterm.BundledFonts.BlexMonoNerdFontFamilyName,
+                TerminalFontSize = 12.0f,
+                TerminalShell = new Shell
+                {
+                    Name = "powershell",
+                    Path = @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
+                    Arguments = ""
+                },
+                TerminalCursor = modterm.TerminalCursorStyles.Solid,
+                ThemeConfiguration = theme,
+                ShellConfigurations = new List<Shell>
+                {
+                    new Shell { Name = "cmd", Path = @"C:\Windows\System32\cmd.exe", Arguments = "" },
+                    new Shell { Name = "powershell", Path = @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", Arguments = "" },
+                    new Shell { Name = "bash", Path = @"C:\Program Files\Git\bin\bash.exe", Arguments = "" },
+                    new Shell { Name = "wsl", Path = "wsl.exe", Arguments = "" },
+                }
+            };
         }
 
         public IReadOnlyList<string> GetThemeNames()
@@ -86,5 +152,25 @@ namespace modtermTE
 
         private static string GetBundledDefaultThemesDirectory()
             => Path.Combine(AppContext.BaseDirectory, "Assets", "DefaultThemes");
+
+        private void CopyDefaultThemeFiles(bool overwriteExisting)
+        {
+            string sourceDirectory = GetBundledDefaultThemesDirectory();
+            if (!Directory.Exists(sourceDirectory))
+            {
+                return;
+            }
+
+            foreach (string sourcePath in Directory.GetFiles(sourceDirectory, "theme_*.json"))
+            {
+                string destinationPath = Path.Combine(UserConfigDirectory, Path.GetFileName(sourcePath));
+                if (!overwriteExisting && File.Exists(destinationPath))
+                {
+                    continue;
+                }
+
+                File.Copy(sourcePath, destinationPath, overwriteExisting);
+            }
+        }
     }
 }
