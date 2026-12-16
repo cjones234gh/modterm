@@ -101,6 +101,9 @@ namespace modterm
         private readonly StringBuilder _runBuffer = new StringBuilder(256);
         private readonly string FullBrailleCell = "\u28FF";
         private readonly Dictionary<CanvasTextFormat, Rect> _brailleCellInkBounds = new Dictionary<CanvasTextFormat, Rect>();
+        private Color? _waterForeground;
+        private readonly Color[] _waterAccentColors = new Color[6];
+        private Action<CanvasDrawingSession>? _screenEffectMidLayer;
 
         public string CurrentFont 
         { 
@@ -294,6 +297,12 @@ namespace modterm
                         _nativePalette[i] = GhosttyColorRgb.FromBytes(color.R, color.G, color.B);
                     }
                 }
+            }
+
+            for (int i = 0; i < _waterAccentColors.Length; i++)
+            {
+                GhosttyColorRgb accent = _nativePalette[i + 1];
+                _waterAccentColors[i] = Color.FromArgb(255, accent.R, accent.G, accent.B);
             }
 
             PushPaletteToEmulator();
@@ -656,6 +665,7 @@ namespace modterm
 
             _terminal.Resize(cols, rows, CellWidthPixels, CellHeightPixels);
             ModtermWinInstance.ConPtyTerminal.Resize((short)cols, (short)rows);
+            WordRainEffect.Reset();
 
             _scrollOffset = 0;
             UpdateTitleBarLabels();
@@ -724,21 +734,69 @@ namespace modterm
                 ModtermWinInstance.TryStartCurrentShell(terminal, Lines, Columns);
             }
 
-            BeginEffectSequence(sender, args.DrawingSession);
+            ScreenEffectFrame screenEffect = ModtermWinInstance.CurrentScreenEffectFrame;
+            ThemeConfiguration theme = UserAppConfiguration.ThemeConfiguration;
+            bool drawWater = screenEffect.IsActive && theme.AnimationEffect == AnimationEffect.Water;
+            bool drawWordRain = screenEffect.IsActive && theme.AnimationEffect == AnimationEffect.WordRain;
+            _waterForeground = drawWater
+                ? WaterEffect.GetTextColor(theme, screenEffect, _outputColor, _waterAccentColors)
+                : null;
 
-            ClampScrollOffset();
-            double lineHeight = CurrentFontSize + _lineHeightPadding;
+            void DrawPage(CanvasDrawingSession pageSession)
+            {
+                BeginEffectSequence(sender, pageSession);
+                ClampScrollOffset();
+                double pageLineHeight = CurrentFontSize + _lineHeightPadding;
+                EnsureTextFormats();
+                EnsureBoldAdvanceScale(pageSession);
+                _terminal.Capture(_frame);
 
-            EnsureTextFormats();
-            EnsureBoldAdvanceScale(args.DrawingSession);
-            _terminal.Capture(_frame);
+                DrawKittyImages(pageSession, pageLineHeight, belowText: true);
+                if (drawWordRain && _measuredCharWidth > 0)
+                {
+                    var rainScene = new TerminalRainScene
+                    {
+                        Render = this,
+                        Frame = _frame,
+                        Rows = Math.Min(_lines, _frame.Rows),
+                        Cols = Math.Min(_columns, _frame.Cols),
+                        CharWidth = _measuredCharWidth,
+                        LineHeight = (float)pageLineHeight,
+                        OriginX = _leftTextPadding,
+                        OriginY = _topTextPadding,
+                    };
+                    float rainBottom = (float)sender.ActualHeight;
+                    _screenEffectMidLayer = target => WordRainEffect.Draw(
+                        target, sender, rainScene, screenEffect, theme, viewTop: 0f, viewBottom: rainBottom);
+                }
 
-            DrawKittyImages(args.DrawingSession, lineHeight, belowText: true);
-            DrawCapturedCells((float)lineHeight);
-            EndEffectSequence();
+                DrawCapturedCells((float)pageLineHeight);
+                EndEffectSequence();
+                DrawKittyImages(pageSession, pageLineHeight, belowText: false);
+                DrawBlinkingCursor(pageSession, pageLineHeight);
+            }
 
-            DrawKittyImages(args.DrawingSession, lineHeight, belowText: false);
-            DrawBlinkingCursor(args.DrawingSession, lineHeight);
+            try
+            {
+                if (drawWater)
+                {
+                    using var page = new CanvasCommandList(sender);
+                    using (var pageSession = page.CreateDrawingSession())
+                        DrawPage(pageSession);
+
+                    WaterEffect.Draw(args.DrawingSession, page, screenEffect, theme);
+                }
+                else
+                {
+                    DrawPage(args.DrawingSession);
+                }
+            }
+            finally
+            {
+                _waterForeground = null;
+                _screenEffectMidLayer = null;
+            }
+
             _titleBarLabels?.DrawLabels(sender, args.DrawingSession, this);
         }
 
@@ -779,6 +837,8 @@ namespace modterm
                     ResolveCapturedCellColors(in cell, out Color fg, out Color bg, out bool fgDefault, out bool bgDefault);
                     if (cell.Invisible)
                         fg = bg;
+                    else if (fgDefault && _waterForeground is Color water)
+                        fg = water;
                     if (cell.Faint)
                         fg = Color.FromArgb((byte)Math.Max(40, fg.A / 2), fg.R, fg.G, fg.B);
 
@@ -1104,6 +1164,30 @@ namespace modterm
                 glyphGlowSource = coloredGlyphs;
             }
 
+            if (_screenEffectMidLayer != null)
+            {
+                // Backgrounds, then the falling words, then the glow and sharp glyphs.
+                DrawCompositeLayer(effects, output =>
+                {
+                    if (!hasBackgrounds)
+                        return;
+                    if (_blurAmount > 0f)
+                        output.Sources.Add(effects.Track(CreateBlur(backgrounds)));
+                    output.Sources.Add(backgrounds);
+                });
+                _screenEffectMidLayer(_drawSession);
+                DrawCompositeLayer(effects, output =>
+                {
+                    if (glyphGlowSource != null && _blurAmount > 0f)
+                        output.Sources.Add(effects.Track(CreateBlur(glyphGlowSource)));
+                    if (hasDefaultGlyphs)
+                        output.Sources.Add(defaultGlyphs);
+                    if (hasColoredGlyphs)
+                        output.Sources.Add(coloredGlyphs);
+                });
+                return;
+            }
+
             if (hasBackgrounds)
             {
                 if (_blurAmount > 0f)
@@ -1119,6 +1203,17 @@ namespace modterm
             if (hasColoredGlyphs)
                 output.Sources.Add(coloredGlyphs);
 
+            if (output.Sources.Count == 0)
+                return;
+
+            _drawSession.DrawImage(
+                output.Sources.Count == 1 ? (ICanvasImage)output.Sources[0] : output);
+        }
+
+        private void DrawCompositeLayer(EffectDisposer effects, Action<CompositeEffect> addSources)
+        {
+            var output = effects.Track(new CompositeEffect { Mode = CanvasComposite.SourceOver });
+            addSources(output);
             if (output.Sources.Count == 0)
                 return;
 
@@ -1238,6 +1333,36 @@ namespace modterm
         {
             string text = replaceSpaces ? call.Text.Replace(' ', '\u00A0') : call.Text;
             DrawScaledText(ds, text, call.X, call.Y, color, call.TextFormat, call.HorizontalScale);
+        }
+
+        internal bool TryResolveRainGlyph(in GhosttyCell cell, float x, float y, out RainGlyph glyph)
+        {
+            glyph = default;
+            if (cell.Width == 0 || cell.Invisible || string.IsNullOrEmpty(cell.Text) || string.IsNullOrWhiteSpace(cell.Text))
+            {
+                return false;
+            }
+
+            ResolveCapturedCellColors(in cell, out Color color, out _, out _, out _);
+            if (cell.Faint)
+                color = Color.FromArgb((byte)Math.Max(40, color.A / 2), color.R, color.G, color.B);
+
+            glyph = new RainGlyph
+            {
+                Text = cell.Text,
+                X = x,
+                Y = y,
+                Color = color,
+                Bold = cell.Bold,
+                Italic = cell.Italic,
+            };
+            return true;
+        }
+
+        internal void DrawRainGlyph(CanvasDrawingSession ds, RainGlyph glyph)
+        {
+            CanvasTextFormat format = FormatFor(glyph.Bold, glyph.Italic);
+            DrawScaledText(ds, glyph.Text, glyph.X, glyph.Y, glyph.Color, format, HorizontalScaleFor(format));
         }
 
         private static void DrawScaledText(

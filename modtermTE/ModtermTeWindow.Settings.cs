@@ -29,7 +29,25 @@ namespace modtermTE
         private StackPanel? _palettePanel;
         private ComboBox? _themeCombo;
         private TextBlock? _themeHeader = null!;
+        private CheckBox? _animationEnabledCheckBox;
+        private CheckBox? _animationAlwaysOnCheckBox;
+        private Border? _animationWaitTimeRow;
+        private Border? _animationEffectRow;
+        private ComboBox? _animationEffectCombo;
+        private TextBlock? _waterHeader;
+        private Border? _waterDisplacementRow;
+        private Border? _waterColorSpeedRow;
+        private TextBlock? _wordRainHeader;
+        private Border? _wordRainAmountRow;
+        private Border? _wordRainSpeedRow;
         private bool _settingsUiReady;
+        private const double DisabledAnimationOpacity = 0.4;
+
+        private static readonly AnimationEffectOption[] AnimationEffectOptions =
+        {
+            new(AnimationEffect.Water, "Water"),
+            new(AnimationEffect.WordRain, "Word Rain"),
+        };
         private bool _showConfigLoadFailureDialog;
         private string _configLoadFailureMessage = string.Empty;
 
@@ -111,6 +129,8 @@ namespace modtermTE
             SettingsPanel.Children.Add(CreateSectionHeader("Palette Mapping"));
             SettingsPanel.Children.Add(CreatePaletteMappingControl(theme));
 
+            AddAnimationSettings(theme);
+            UpdateAnimationControlStates();
             _settingsUiReady = true;
         }
 
@@ -589,6 +609,222 @@ namespace modtermTE
 
             await dialog.ShowAsync();
         }
+
+        private void AddAnimationSettings(ThemeConfiguration theme)
+        {
+            SettingsPanel.Children.Add(CreateSectionHeader("Animations"));
+
+            _animationEnabledCheckBox = new CheckBox
+            {
+                Content = "Enable Animation Effects",
+                IsChecked = theme.IsAnimationEnabled
+            };
+            _animationEnabledCheckBox.Checked += (_, _) => OnAnimationEnabledChanged(true);
+            _animationEnabledCheckBox.Unchecked += (_, _) => OnAnimationEnabledChanged(false);
+            SettingsPanel.Children.Add(_animationEnabledCheckBox);
+
+            _animationWaitTimeRow = CreateSettingRow(
+                "Wait Time",
+                CreateAnimationNumber(theme.AnimationWaitSeconds, 1, 3600, 5, 30, "seconds", value =>
+                {
+                    _configuration.ThemeConfiguration.AnimationWaitSeconds = (float)value;
+                }));
+            SettingsPanel.Children.Add(_animationWaitTimeRow);
+
+            _animationAlwaysOnCheckBox = new CheckBox
+            {
+                Content = "Leave Animation Enabled",
+                IsChecked = theme.IsAnimationAlwaysOn,
+                Margin = new Thickness(0, 8, 0, 0)
+            };
+            _animationAlwaysOnCheckBox.Checked += (_, _) => OnAnimationAlwaysOnChanged(true);
+            _animationAlwaysOnCheckBox.Unchecked += (_, _) => OnAnimationAlwaysOnChanged(false);
+            SettingsPanel.Children.Add(_animationAlwaysOnCheckBox);
+
+            _animationEffectCombo = new ComboBox
+            {
+                ItemsSource = AnimationEffectOptions,
+                DisplayMemberPath = nameof(AnimationEffectOption.Label),
+                SelectedItem = AnimationEffectOptions.FirstOrDefault(option => option.Effect == theme.AnimationEffect)
+                    ?? AnimationEffectOptions[1],
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                MaxWidth = 360
+            };
+            _animationEffectCombo.SelectionChanged += (_, _) =>
+            {
+                if (!_settingsUiReady || _animationEffectCombo.SelectedItem is not AnimationEffectOption option)
+                    return;
+                if (_configuration.ThemeConfiguration.AnimationEffect == option.Effect)
+                    return;
+
+                _configuration.ThemeConfiguration.AnimationEffect = option.Effect;
+                UpdateAnimationControlStates();
+                NotifyConfigurationChanged();
+            };
+            _animationEffectRow = CreateSettingRow("Animation effect", _animationEffectCombo);
+            SettingsPanel.Children.Add(_animationEffectRow);
+
+            _waterHeader = CreateSubsectionHeader("Water");
+            SettingsPanel.Children.Add(_waterHeader);
+            _waterDisplacementRow = CreateSettingRow(
+                "Max Displacement",
+                CreateAnimationNumber(theme.WaterMaxDisplacement, 0, 200, 2, 10, "px", value =>
+                {
+                    _configuration.ThemeConfiguration.WaterMaxDisplacement = (float)value;
+                }));
+            SettingsPanel.Children.Add(_waterDisplacementRow);
+            _waterColorSpeedRow = CreateSettingRow(
+                "Color Speed",
+                CreateAnimationNumber(theme.WaterColorSpeed, 0.2, 60, 0.5, 2, "seconds per color", value =>
+                {
+                    _configuration.ThemeConfiguration.WaterColorSpeed = (float)value;
+                }));
+            SettingsPanel.Children.Add(_waterColorSpeedRow);
+
+            _wordRainHeader = CreateSubsectionHeader("Word Rain");
+            SettingsPanel.Children.Add(_wordRainHeader);
+            _wordRainAmountRow = CreateSettingRow(
+                "Rain Amount",
+                CreateAnimationNumber(theme.WordRainAmount, 1, 20, 1, 3, "words at a time", value =>
+                {
+                    _configuration.ThemeConfiguration.WordRainAmount = (int)Math.Round(value);
+                }));
+            SettingsPanel.Children.Add(_wordRainAmountRow);
+            _wordRainSpeedRow = CreateSettingRow(
+                "Speed",
+                CreateAnimationNumber(theme.WordRainSpeed, 20, 1000, 10, 50, "px per second", value =>
+                {
+                    _configuration.ThemeConfiguration.WordRainSpeed = (float)value;
+                }));
+            SettingsPanel.Children.Add(_wordRainSpeedRow);
+        }
+
+        private void OnAnimationEnabledChanged(bool enabled)
+        {
+            if (!_settingsUiReady)
+                return;
+
+            _configuration.ThemeConfiguration.IsAnimationEnabled = enabled;
+            UpdateAnimationControlStates();
+            NotifyConfigurationChanged();
+        }
+
+        private void OnAnimationAlwaysOnChanged(bool alwaysOn)
+        {
+            if (!_settingsUiReady)
+                return;
+
+            _configuration.ThemeConfiguration.IsAnimationAlwaysOn = alwaysOn;
+            UpdateAnimationControlStates();
+            NotifyConfigurationChanged();
+        }
+
+        private void UpdateAnimationControlStates()
+        {
+            if (_configuration?.ThemeConfiguration is not ThemeConfiguration theme)
+                return;
+
+            bool enabled = theme.IsAnimationEnabled;
+            bool water = enabled && theme.AnimationEffect == AnimationEffect.Water;
+            bool wordRain = enabled && theme.AnimationEffect == AnimationEffect.WordRain;
+            SetRowEnabled(_animationWaitTimeRow, enabled && !theme.IsAnimationAlwaysOn);
+            if (_animationAlwaysOnCheckBox is not null)
+                _animationAlwaysOnCheckBox.IsEnabled = enabled;
+            SetRowEnabled(_animationEffectRow, enabled);
+            if (_waterHeader is not null)
+                _waterHeader.Opacity = water ? 1.0 : DisabledAnimationOpacity;
+            SetRowEnabled(_waterDisplacementRow, water);
+            SetRowEnabled(_waterColorSpeedRow, water);
+            if (_wordRainHeader is not null)
+                _wordRainHeader.Opacity = wordRain ? 1.0 : DisabledAnimationOpacity;
+            SetRowEnabled(_wordRainAmountRow, wordRain);
+            SetRowEnabled(_wordRainSpeedRow, wordRain);
+        }
+
+        private static void SetRowEnabled(Border? row, bool enabled)
+        {
+            if (row is null)
+                return;
+
+            row.Opacity = enabled ? 1.0 : DisabledAnimationOpacity;
+            if (row.Child is not Grid grid || grid.Children.Count < 2 || grid.Children[1] is not UIElement editor)
+                return;
+
+            SetElementEnabled(editor, enabled);
+        }
+
+        private static void SetElementEnabled(UIElement element, bool enabled)
+        {
+            if (element is Control control)
+            {
+                control.IsEnabled = enabled;
+                return;
+            }
+
+            if (element is Panel panel)
+            {
+                foreach (UIElement child in panel.Children)
+                    SetElementEnabled(child, enabled);
+            }
+        }
+
+        private FrameworkElement CreateAnimationNumber(
+            double initialValue,
+            double minimum,
+            double maximum,
+            double smallChange,
+            double largeChange,
+            string units,
+            Action<double> apply)
+        {
+            var box = new NumberBox
+            {
+                Value = initialValue,
+                Minimum = minimum,
+                Maximum = maximum,
+                SmallChange = smallChange,
+                LargeChange = largeChange,
+                SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline,
+                AcceptsExpression = false,
+                Width = 140
+            };
+            box.ValueChanged += (_, args) =>
+            {
+                if (!_settingsUiReady || double.IsNaN(args.NewValue))
+                    return;
+
+                apply(args.NewValue);
+                NotifyConfigurationChanged();
+            };
+
+            var unitsText = new TextBlock
+            {
+                Text = units,
+                VerticalAlignment = VerticalAlignment.Center,
+                Opacity = 0.7,
+                Margin = new Thickness(8, 0, 0, 0)
+            };
+            var panel = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            panel.Children.Add(box);
+            panel.Children.Add(unitsText);
+            return panel;
+        }
+
+        private TextBlock CreateSubsectionHeader(string text)
+        {
+            return new TextBlock
+            {
+                Text = text,
+                Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
+                Margin = new Thickness(0, 16, 0, 4)
+            };
+        }
+
+        private sealed record AnimationEffectOption(AnimationEffect Effect, string Label);
 
         private sealed record BackdropOption(BackdropKind Kind, string Label);
 

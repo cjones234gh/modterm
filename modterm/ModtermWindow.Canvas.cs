@@ -151,10 +151,11 @@ namespace modterm
 
         private void ModtermWindow_Activated(object sender, Microsoft.UI.Xaml.WindowActivatedEventArgs e)
         {
+            bool gained = e.WindowActivationState != WindowActivationState.Deactivated;
+            OnScreenEffectWindowActivationChanged(gained);
             if (_mtr.Terminal is null || !_mtr.Terminal.FocusReporting)
                 return;
 
-            bool gained = e.WindowActivationState != WindowActivationState.Deactivated;
             SendPtyBytes(_mtr.Terminal.EncodeFocus(gained));
         }
 

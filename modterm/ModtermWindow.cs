@@ -171,6 +171,7 @@ namespace modterm
             this.SizeChanged += MainWindow_SizeChanged;
             this.Closed += (s, e) =>
             {
+                ShutdownScreenEffects();
                 _configurationReloadListener?.Dispose();
                 _configurationReloadListener = null;
                 PersistLastWindowLocation();
@@ -198,6 +199,7 @@ namespace modterm
             ModtermCanvas.PointerCaptureLost += this.ModtermCanvas_PointerCaptureLost;
             ModtermCanvas.PointerCanceled += this.ModtermCanvas_PointerCanceled;
             ModtermCanvas.RightTapped += this.ModtermCanvas_RightTapped;
+            InitializeScreenEffects();
 
             // Debounce a burst of size events, then apply a live resize once they settle.
             _resizeStopTimer.Interval = TimeSpan.FromMilliseconds(120);
@@ -449,6 +451,7 @@ namespace modterm
             _mtr.CurrentCursorStyle = _uac.TerminalCursor;
             _mtr.SetColorConfiguration(_uac.ThemeConfiguration, this);
             RootGrid.Background = _mtr.GetBackgroundBrush();
+            ApplyAnimationSettings();
         }
 
         private void ResetDefaultConfiguration()
@@ -530,6 +533,8 @@ namespace modterm
         private void ThemeConfiguration_PropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
             _mtr.UpdateTitleBarLabels();
+            if (ThemeConfiguration.IsAnimationProperty(e.PropertyName))
+                ApplyAnimationSettings();
         }
 
         private async void RootGrid_Loaded(object sender, RoutedEventArgs e)
