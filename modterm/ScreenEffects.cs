@@ -35,7 +35,7 @@ namespace modterm
         private static Transform2DEffect? _driftA;
         private static Transform2DEffect? _driftB;
 
-        public static void Draw(CanvasDrawingSession ds, ICanvasImage page, ScreenEffectFrame frame, ThemeConfiguration config)
+        public static void Draw(CanvasDrawingSession ds, ICanvasImage page, ScreenEffectFrame frame, UserAppConfiguration config)
         {
             EnsureEffectGraph();
             float t = frame.Seconds;
@@ -58,7 +58,7 @@ namespace modterm
         /// Blends the default terminal foreground toward a color that cycles through the
         /// theme's chromatic ANSI colors.
         /// </summary>
-        public static Color GetTextColor(ThemeConfiguration config, ScreenEffectFrame frame, Color defaultText, ReadOnlySpan<Color> palette)
+        public static Color GetTextColor(UserAppConfiguration config, ScreenEffectFrame frame, Color defaultText, ReadOnlySpan<Color> palette)
         {
             if (palette.Length == 0)
                 return defaultText;
@@ -166,9 +166,9 @@ namespace modterm
         private AnimationEffect? _appliedAnimationEffect;
         private bool _animationAlwaysOnApplied;
 
-        /// <summary>"Leave Animation Enabled": the effect runs whenever the window is in use.</summary>
+        /// <summary>"Leave Animation Enabled": the effect keeps running through input and focus loss.</summary>
         private bool IsAnimationAlwaysOn =>
-            _uac?.ThemeConfiguration is { IsAnimationEnabled: true, IsAnimationAlwaysOn: true };
+            _uac is { IsAnimationEnabled: true, IsAnimationAlwaysOn: true };
 
         private bool ScreenEffectHoldsThroughInput => IsAnimationAlwaysOn;
 
@@ -243,22 +243,23 @@ namespace modterm
         /// <summary>Brings the running effect in line with the animation settings after they change.</summary>
         private void ApplyAnimationSettings()
         {
-            if (_screenEffectFrameTimer is null || _uac?.ThemeConfiguration is not ThemeConfiguration theme)
+            if (_screenEffectFrameTimer is null || _uac is not UserAppConfiguration config)
                 return;
 
-            if (_appliedAnimationEffect != theme.AnimationEffect)
+            if (_appliedAnimationEffect != config.AnimationEffect)
             {
-                _appliedAnimationEffect = theme.AnimationEffect;
+                _appliedAnimationEffect = config.AnimationEffect;
                 WordRainEffect.Reset();
             }
 
             bool alwaysOn = IsAnimationAlwaysOn;
-            if (!theme.IsAnimationEnabled)
+            if (!config.IsAnimationEnabled)
             {
                 EndScreenEffect();
             }
             else if (alwaysOn)
             {
+                // Theme changes reload configuration. Always-on should resume on the new colors.
                 StartScreenEffect();
             }
             else if (_animationAlwaysOnApplied && _screenEffectRunning)
@@ -276,7 +277,7 @@ namespace modterm
             if (_screenEffectRunning && !_screenEffectFadingOut)
                 return;
 
-            if (_uac?.ThemeConfiguration is not ThemeConfiguration theme)
+            if (_uac is not UserAppConfiguration config)
                 return;
 
             if (IsAnimationAlwaysOn)
@@ -285,10 +286,10 @@ namespace modterm
                 return;
             }
 
-            if (!_isWindowActive || !theme.IsAnimationEnabled || _screenEffectRunning)
+            if (!_isWindowActive || !config.IsAnimationEnabled || _screenEffectRunning)
                 return;
 
-            var waitTime = TimeSpan.FromSeconds(Math.Max(1f, theme.AnimationWaitSeconds));
+            var waitTime = TimeSpan.FromSeconds(Math.Max(1f, config.AnimationWaitSeconds));
             if (DateTime.UtcNow - _lastUserInputUtc >= waitTime)
                 StartScreenEffect();
         }

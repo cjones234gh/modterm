@@ -735,11 +735,11 @@ namespace modterm
             }
 
             ScreenEffectFrame screenEffect = ModtermWinInstance.CurrentScreenEffectFrame;
-            ThemeConfiguration theme = UserAppConfiguration.ThemeConfiguration;
-            bool drawWater = screenEffect.IsActive && theme.AnimationEffect == AnimationEffect.Water;
-            bool drawWordRain = screenEffect.IsActive && theme.AnimationEffect == AnimationEffect.WordRain;
+            UserAppConfiguration config = UserAppConfiguration;
+            bool drawWater = screenEffect.IsActive && config.AnimationEffect == AnimationEffect.Water;
+            bool drawWordRain = screenEffect.IsActive && config.AnimationEffect == AnimationEffect.WordRain;
             _waterForeground = drawWater
-                ? WaterEffect.GetTextColor(theme, screenEffect, _outputColor, _waterAccentColors)
+                ? WaterEffect.GetTextColor(config, screenEffect, _outputColor, _waterAccentColors)
                 : null;
 
             void DrawPage(CanvasDrawingSession pageSession)
@@ -767,7 +767,7 @@ namespace modterm
                     };
                     float rainBottom = (float)sender.ActualHeight;
                     _screenEffectMidLayer = target => WordRainEffect.Draw(
-                        target, sender, rainScene, screenEffect, theme, viewTop: 0f, viewBottom: rainBottom);
+                        target, sender, rainScene, screenEffect, config, viewTop: 0f, viewBottom: rainBottom);
                 }
 
                 DrawCapturedCells((float)pageLineHeight);
@@ -784,7 +784,7 @@ namespace modterm
                     using (var pageSession = page.CreateDrawingSession())
                         DrawPage(pageSession);
 
-                    WaterEffect.Draw(args.DrawingSession, page, screenEffect, theme);
+                    WaterEffect.Draw(args.DrawingSession, page, screenEffect, config);
                 }
                 else
                 {

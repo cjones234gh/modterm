@@ -59,7 +59,7 @@ namespace modterm
             ICanvasResourceCreator resourceCreator,
             TerminalRainScene scene,
             ScreenEffectFrame frame,
-            ThemeConfiguration config,
+            UserAppConfiguration config,
             float viewTop,
             float viewBottom)
         {

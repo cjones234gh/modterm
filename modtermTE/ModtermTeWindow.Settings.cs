@@ -129,7 +129,7 @@ namespace modtermTE
             SettingsPanel.Children.Add(CreateSectionHeader("Palette Mapping"));
             SettingsPanel.Children.Add(CreatePaletteMappingControl(theme));
 
-            AddAnimationSettings(theme);
+            AddAnimationSettings();
             UpdateAnimationControlStates();
             _settingsUiReady = true;
         }
@@ -610,14 +610,14 @@ namespace modtermTE
             await dialog.ShowAsync();
         }
 
-        private void AddAnimationSettings(ThemeConfiguration theme)
+        private void AddAnimationSettings()
         {
             SettingsPanel.Children.Add(CreateSectionHeader("Animations"));
 
             _animationEnabledCheckBox = new CheckBox
             {
                 Content = "Enable Animation Effects",
-                IsChecked = theme.IsAnimationEnabled
+                IsChecked = _configuration.IsAnimationEnabled
             };
             _animationEnabledCheckBox.Checked += (_, _) => OnAnimationEnabledChanged(true);
             _animationEnabledCheckBox.Unchecked += (_, _) => OnAnimationEnabledChanged(false);
@@ -625,16 +625,16 @@ namespace modtermTE
 
             _animationWaitTimeRow = CreateSettingRow(
                 "Wait Time",
-                CreateAnimationNumber(theme.AnimationWaitSeconds, 1, 3600, 5, 30, "seconds", value =>
+                CreateAnimationNumber(_configuration.AnimationWaitSeconds, 1, 3600, 5, 30, "seconds", value =>
                 {
-                    _configuration.ThemeConfiguration.AnimationWaitSeconds = (float)value;
+                    _configuration.AnimationWaitSeconds = (float)value;
                 }));
             SettingsPanel.Children.Add(_animationWaitTimeRow);
 
             _animationAlwaysOnCheckBox = new CheckBox
             {
                 Content = "Leave Animation Enabled",
-                IsChecked = theme.IsAnimationAlwaysOn,
+                IsChecked = _configuration.IsAnimationAlwaysOn,
                 Margin = new Thickness(0, 8, 0, 0)
             };
             _animationAlwaysOnCheckBox.Checked += (_, _) => OnAnimationAlwaysOnChanged(true);
@@ -645,7 +645,7 @@ namespace modtermTE
             {
                 ItemsSource = AnimationEffectOptions,
                 DisplayMemberPath = nameof(AnimationEffectOption.Label),
-                SelectedItem = AnimationEffectOptions.FirstOrDefault(option => option.Effect == theme.AnimationEffect)
+                SelectedItem = AnimationEffectOptions.FirstOrDefault(option => option.Effect == _configuration.AnimationEffect)
                     ?? AnimationEffectOptions[1],
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 MaxWidth = 360
@@ -654,10 +654,10 @@ namespace modtermTE
             {
                 if (!_settingsUiReady || _animationEffectCombo.SelectedItem is not AnimationEffectOption option)
                     return;
-                if (_configuration.ThemeConfiguration.AnimationEffect == option.Effect)
+                if (_configuration.AnimationEffect == option.Effect)
                     return;
 
-                _configuration.ThemeConfiguration.AnimationEffect = option.Effect;
+                _configuration.AnimationEffect = option.Effect;
                 UpdateAnimationControlStates();
                 NotifyConfigurationChanged();
             };
@@ -668,16 +668,16 @@ namespace modtermTE
             SettingsPanel.Children.Add(_waterHeader);
             _waterDisplacementRow = CreateSettingRow(
                 "Max Displacement",
-                CreateAnimationNumber(theme.WaterMaxDisplacement, 0, 200, 2, 10, "px", value =>
+                CreateAnimationNumber(_configuration.WaterMaxDisplacement, 0, 200, 2, 10, "px", value =>
                 {
-                    _configuration.ThemeConfiguration.WaterMaxDisplacement = (float)value;
+                    _configuration.WaterMaxDisplacement = (float)value;
                 }));
             SettingsPanel.Children.Add(_waterDisplacementRow);
             _waterColorSpeedRow = CreateSettingRow(
                 "Color Speed",
-                CreateAnimationNumber(theme.WaterColorSpeed, 0.2, 60, 0.5, 2, "seconds per color", value =>
+                CreateAnimationNumber(_configuration.WaterColorSpeed, 0.2, 60, 0.5, 2, "seconds per color", value =>
                 {
-                    _configuration.ThemeConfiguration.WaterColorSpeed = (float)value;
+                    _configuration.WaterColorSpeed = (float)value;
                 }));
             SettingsPanel.Children.Add(_waterColorSpeedRow);
 
@@ -685,16 +685,16 @@ namespace modtermTE
             SettingsPanel.Children.Add(_wordRainHeader);
             _wordRainAmountRow = CreateSettingRow(
                 "Rain Amount",
-                CreateAnimationNumber(theme.WordRainAmount, 1, 20, 1, 3, "words at a time", value =>
+                CreateAnimationNumber(_configuration.WordRainAmount, 1, 20, 1, 3, "words at a time", value =>
                 {
-                    _configuration.ThemeConfiguration.WordRainAmount = (int)Math.Round(value);
+                    _configuration.WordRainAmount = (int)Math.Round(value);
                 }));
             SettingsPanel.Children.Add(_wordRainAmountRow);
             _wordRainSpeedRow = CreateSettingRow(
                 "Speed",
-                CreateAnimationNumber(theme.WordRainSpeed, 20, 1000, 10, 50, "px per second", value =>
+                CreateAnimationNumber(_configuration.WordRainSpeed, 20, 1000, 10, 50, "px per second", value =>
                 {
-                    _configuration.ThemeConfiguration.WordRainSpeed = (float)value;
+                    _configuration.WordRainSpeed = (float)value;
                 }));
             SettingsPanel.Children.Add(_wordRainSpeedRow);
         }
@@ -704,7 +704,7 @@ namespace modtermTE
             if (!_settingsUiReady)
                 return;
 
-            _configuration.ThemeConfiguration.IsAnimationEnabled = enabled;
+            _configuration.IsAnimationEnabled = enabled;
             UpdateAnimationControlStates();
             NotifyConfigurationChanged();
         }
@@ -714,20 +714,20 @@ namespace modtermTE
             if (!_settingsUiReady)
                 return;
 
-            _configuration.ThemeConfiguration.IsAnimationAlwaysOn = alwaysOn;
+            _configuration.IsAnimationAlwaysOn = alwaysOn;
             UpdateAnimationControlStates();
             NotifyConfigurationChanged();
         }
 
         private void UpdateAnimationControlStates()
         {
-            if (_configuration?.ThemeConfiguration is not ThemeConfiguration theme)
+            if (_configuration is null)
                 return;
 
-            bool enabled = theme.IsAnimationEnabled;
-            bool water = enabled && theme.AnimationEffect == AnimationEffect.Water;
-            bool wordRain = enabled && theme.AnimationEffect == AnimationEffect.WordRain;
-            SetRowEnabled(_animationWaitTimeRow, enabled && !theme.IsAnimationAlwaysOn);
+            bool enabled = _configuration.IsAnimationEnabled;
+            bool water = enabled && _configuration.AnimationEffect == AnimationEffect.Water;
+            bool wordRain = enabled && _configuration.AnimationEffect == AnimationEffect.WordRain;
+            SetRowEnabled(_animationWaitTimeRow, enabled && !_configuration.IsAnimationAlwaysOn);
             if (_animationAlwaysOnCheckBox is not null)
                 _animationAlwaysOnCheckBox.IsEnabled = enabled;
             SetRowEnabled(_animationEffectRow, enabled);

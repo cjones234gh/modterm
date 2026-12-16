@@ -316,6 +316,7 @@ namespace modterm
 
                 var loadedConfiguration = JsonSerializer.Deserialize<UserAppConfiguration>(json);
                 configuration = ValidateLoadedConfiguration(loadedConfiguration);
+                UserAppConfiguration.MigrateLegacyAnimationSettings(json, configuration);
                 return true;
             }
             catch
@@ -528,13 +529,13 @@ namespace modterm
         private void UserConfiguration_PropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
             _mtr.UpdateTitleBarLabels();
+            if (UserAppConfiguration.IsAnimationProperty(e.PropertyName))
+                ApplyAnimationSettings();
         }
 
         private void ThemeConfiguration_PropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
             _mtr.UpdateTitleBarLabels();
-            if (ThemeConfiguration.IsAnimationProperty(e.PropertyName))
-                ApplyAnimationSettings();
         }
 
         private async void RootGrid_Loaded(object sender, RoutedEventArgs e)
@@ -804,6 +805,7 @@ namespace modterm
                     ThemeConfiguration themeConfig = JsonSerializer.Deserialize<ThemeConfiguration>(File.ReadAllText(themePath)) ?? _uac.ThemeConfiguration;
                     _mtr.SetColorConfiguration(themeConfig, this);
                     SetThemeConfiguration(themeConfig);
+                    ApplyAnimationSettings();
                 };
                 themeItem.Items.Add(item);
             }

@@ -66,6 +66,7 @@ namespace modtermTE
                 throw new InvalidDataException("Shell configurations are missing.");
             }
 
+            UserAppConfiguration.MigrateLegacyAnimationSettings(json, configuration);
             return configuration;
         }
 

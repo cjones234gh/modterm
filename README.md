@@ -4,7 +4,7 @@ This is a GPU accelerated terminal emulator for Windows 11, running powershell, 
 
 # Releases
 
-[0.9.4](https://github.com/cjones234gh/modterm/releases/tag/v0.9.4) - Link to a binary installer, if you don't want to build from source.
+[0.9.5](https://github.com/cjones234gh/modterm/releases/tag/v0.9.5) - Link to a binary installer, if you don't want to build from source.
 
 # To Build from Source
 
