@@ -402,6 +402,11 @@ namespace modtermTE
             return _backdropCombo;
         }
 
+        /// <summary>
+        /// Creates the swatch button that opens a color picker flyout. Edits preview live; the flyout's
+        /// OK button (or clicking away) keeps the current color and Cancel restores the one that was
+        /// showing when the flyout was opened.
+        /// </summary>
         private Button CreateColorPickerButton(Color initialColor, Action<Color> onColorChanged)
         {
             var preview = new Border
@@ -424,11 +429,25 @@ namespace modtermTE
                 IsHexInputVisible = true
             };
 
+            // Colors are applied while the picker is being edited so the terminal previews them live.
+            // This remembers what was showing when the flyout opened so Cancel can put it back; OK, or
+            // clicking away to dismiss the flyout, keeps whatever the picker is showing.
+            Color colorWhenOpened = initialColor;
+            bool isReverting = false;
+
+            void ApplyColor(Color color)
+            {
+                onColorChanged(color);
+                preview.Background = new SolidColorBrush(color);
+                NotifyConfigurationChanged();
+            }
+
             picker.ColorChanged += (_, args) =>
             {
-                onColorChanged(args.NewColor);
-                preview.Background = new SolidColorBrush(args.NewColor);
-                NotifyConfigurationChanged();
+                if (!isReverting)
+                {
+                    ApplyColor(args.NewColor);
+                }
             };
 
             var button = new Button
@@ -438,7 +457,54 @@ namespace modtermTE
                 HorizontalAlignment = HorizontalAlignment.Left
             };
 
-            var flyout = new Flyout { Content = picker };
+            var flyout = new Flyout();
+
+            var okButton = new Button
+            {
+                Content = "OK",
+                Style = (Style)Application.Current.Resources["AccentButtonStyle"],
+                MinWidth = 88
+            };
+            okButton.Click += (_, _) => flyout.Hide();
+
+            var cancelButton = new Button
+            {
+                Content = "Cancel",
+                MinWidth = 88
+            };
+            cancelButton.Click += (_, _) =>
+            {
+                if (picker.Color != colorWhenOpened)
+                {
+                    // Put the original color back in the picker, the configuration, the swatch and the
+                    // live preview. The apply is done directly because a programmatic Color assignment
+                    // is not guaranteed to raise ColorChanged.
+                    isReverting = true;
+                    picker.Color = colorWhenOpened;
+                    isReverting = false;
+                    ApplyColor(colorWhenOpened);
+                }
+
+                flyout.Hide();
+            };
+
+            var actionRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 8,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Margin = new Thickness(0, 12, 0, 0)
+            };
+            actionRow.Children.Add(okButton);
+            actionRow.Children.Add(cancelButton);
+
+            var flyoutContent = new StackPanel();
+            flyoutContent.Children.Add(picker);
+            flyoutContent.Children.Add(actionRow);
+            flyout.Content = flyoutContent;
+
+            flyout.Opening += (_, _) => colorWhenOpened = picker.Color;
+
             button.Flyout = flyout;
             return button;
         }
@@ -855,7 +921,8 @@ namespace modtermTE
         /// <summary>
         /// Creates a modern WinUI Expander containing the Palette Mapping interface.
         /// Left: fixed default ANSI color name + square swatch. Right: color picker (shows current override, updates live).
-        /// Updates live and supports serialization of the Dictionary in ThemeConfiguration.
+        /// Updates live and supports serialization of the Dictionary in ThemeConfiguration. Each picker's
+        /// OK / Cancel row comes from CreateColorPickerButton.
         /// </summary>
         private FrameworkElement CreatePaletteMappingControl(ThemeConfiguration theme)
         {
