@@ -37,7 +37,18 @@ namespace modterm
             if (alt && !ctrl && e.Key is VirtualKey.F4 or VirtualKey.Space)
                 return;
 
-            if (e.Key == VirtualKey.Insert && shift && !ctrl && !alt)
+            if (e.Key == VirtualKey.C && ctrl && shift && !alt)
+            {
+                _mtr.CopySelectedTextToClipboard();
+                e.Handled = true;
+                _keyDownSentToPty = true;
+                return;
+            }
+
+            bool pasteShortcut =
+                (e.Key == VirtualKey.Insert && shift && !ctrl && !alt)
+                || (e.Key == VirtualKey.V && ctrl && shift && !alt);
+            if (pasteShortcut)
             {
                 _mtr.PasteFromClipboard();
                 e.Handled = true;
