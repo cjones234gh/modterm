@@ -16,6 +16,7 @@ namespace modterm
                 TerminalFont = BundledFonts.BlexMonoNerdFontFamilyName,
                 LabelFont = BundledFonts.BlexMonoNerdFontFamilyName,
                 TerminalFontSize = 12.0f,
+                TitleFontSize = 9.3f,
                 TerminalShell = new Shell
                 {
                     Name = "powershell",

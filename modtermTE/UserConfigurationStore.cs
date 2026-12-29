@@ -67,6 +67,7 @@ namespace modtermTE
             }
 
             UserAppConfiguration.MigrateLegacyAnimationSettings(json, configuration);
+            UserAppConfiguration.EnsureFontSizes(configuration);
             return configuration;
         }
 
@@ -89,6 +90,7 @@ namespace modtermTE
                 TerminalFont = modterm.BundledFonts.BlexMonoNerdFontFamilyName,
                 LabelFont = modterm.BundledFonts.BlexMonoNerdFontFamilyName,
                 TerminalFontSize = 12.0f,
+                TitleFontSize = 9.3f,
                 TerminalShell = new Shell
                 {
                     Name = "powershell",

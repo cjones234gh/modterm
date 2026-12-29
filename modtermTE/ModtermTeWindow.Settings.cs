@@ -19,7 +19,9 @@ namespace modtermTE
         private readonly UserConfigurationStore _configurationStore = new();
         private UserAppConfiguration _configuration = null!;
         private ComboBox? _terminalFontCombo;
-        private ComboBox? _labelFontCombo;
+        private ComboBox? _titleFontCombo;
+        private NumberBox? _terminalFontSizeBox;
+        private NumberBox? _titleFontSizeBox;
         private ComboBox? _shellCombo;
         private ComboBox? _cursorCombo;
         private NumberBox? _blurAmountBox;
@@ -40,6 +42,8 @@ namespace modtermTE
         private TextBlock? _wordRainHeader;
         private Border? _wordRainAmountRow;
         private Border? _wordRainSpeedRow;
+        private TextBlock? _artifactHeader;
+        private Border? _artifactGlitchSpeedRow;
         private bool _settingsUiReady;
         private const double DisabledAnimationOpacity = 0.4;
 
@@ -47,6 +51,7 @@ namespace modtermTE
         {
             new(AnimationEffect.Water, "Water"),
             new(AnimationEffect.WordRain, "Word Rain"),
+            new(AnimationEffect.ArtifactII, "Artifact ]["),
         };
         private bool _showConfigLoadFailureDialog;
         private string _configLoadFailureMessage = string.Empty;
@@ -103,7 +108,9 @@ namespace modtermTE
 
             SettingsPanel.Children.Add(CreateSectionHeader("Terminal"));
             SettingsPanel.Children.Add(CreateSettingRow("Terminal Font", CreateTerminalFontCombo()));
-            SettingsPanel.Children.Add(CreateSettingRow("Label Font", CreateLabelFontCombo()));
+            SettingsPanel.Children.Add(CreateSettingRow("Terminal Font Size", CreateTerminalFontSizeBox()));
+            SettingsPanel.Children.Add(CreateSettingRow("Title Font", CreateTitleFontCombo()));
+            SettingsPanel.Children.Add(CreateSettingRow("Title Font Size", CreateTitleFontSizeBox()));
             SettingsPanel.Children.Add(CreateSettingRow("Shell", CreateShellCombo()));
             SettingsPanel.Children.Add(CreateSettingRow("Cursor", CreateCursorCombo()));
 
@@ -217,14 +224,55 @@ namespace modtermTE
             return _terminalFontCombo;
         }
 
-        private ComboBox CreateLabelFontCombo()
+        private ComboBox CreateTitleFontCombo()
         {
-            _labelFontCombo = CreateFontCombo(_configuration.LabelFont, font =>
+            _titleFontCombo = CreateFontCombo(_configuration.LabelFont, font =>
             {
                 _configuration.LabelFont = font;
                 NotifyConfigurationChanged();
             });
-            return _labelFontCombo;
+            return _titleFontCombo;
+        }
+
+        private NumberBox CreateTerminalFontSizeBox()
+        {
+            _terminalFontSizeBox = CreateFontSizeBox(
+                _configuration.TerminalFontSize > 0f ? _configuration.TerminalFontSize : 12f,
+                value => _configuration.TerminalFontSize = value);
+            return _terminalFontSizeBox;
+        }
+
+        private NumberBox CreateTitleFontSizeBox()
+        {
+            _titleFontSizeBox = CreateFontSizeBox(
+                _configuration.TitleFontSize > 0f ? _configuration.TitleFontSize : 9.3f,
+                value => _configuration.TitleFontSize = value);
+            return _titleFontSizeBox;
+        }
+
+        private NumberBox CreateFontSizeBox(float initialValue, Action<float> apply)
+        {
+            var box = new NumberBox
+            {
+                Value = initialValue,
+                Minimum = 4,
+                Maximum = 72,
+                SmallChange = 1,
+                LargeChange = 2,
+                SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline,
+                AcceptsExpression = false,
+                Width = 140,
+                HorizontalAlignment = HorizontalAlignment.Left
+            };
+            box.ValueChanged += (_, args) =>
+            {
+                if (!_settingsUiReady || double.IsNaN(args.NewValue))
+                    return;
+
+                apply((float)args.NewValue);
+                NotifyConfigurationChanged();
+            };
+            return box;
         }
 
         private ComboBox CreateFontCombo(string selectedFont, Action<string> onSelected)
@@ -763,6 +811,16 @@ namespace modtermTE
                     _configuration.WordRainSpeed = (float)value;
                 }));
             SettingsPanel.Children.Add(_wordRainSpeedRow);
+
+            _artifactHeader = CreateSubsectionHeader("Artifact ][");
+            SettingsPanel.Children.Add(_artifactHeader);
+            _artifactGlitchSpeedRow = CreateSettingRow(
+                "Glitch Speed",
+                CreateAnimationNumber(_configuration.ArtifactGlitchSpeed, 0, 40, 1, 4, "px per second", value =>
+                {
+                    _configuration.ArtifactGlitchSpeed = (float)value;
+                }));
+            SettingsPanel.Children.Add(_artifactGlitchSpeedRow);
         }
 
         private void OnAnimationEnabledChanged(bool enabled)
@@ -793,6 +851,7 @@ namespace modtermTE
             bool enabled = _configuration.IsAnimationEnabled;
             bool water = enabled && _configuration.AnimationEffect == AnimationEffect.Water;
             bool wordRain = enabled && _configuration.AnimationEffect == AnimationEffect.WordRain;
+            bool artifact = enabled && _configuration.AnimationEffect == AnimationEffect.ArtifactII;
             SetRowEnabled(_animationWaitTimeRow, enabled && !_configuration.IsAnimationAlwaysOn);
             if (_animationAlwaysOnCheckBox is not null)
                 _animationAlwaysOnCheckBox.IsEnabled = enabled;
@@ -805,6 +864,9 @@ namespace modtermTE
                 _wordRainHeader.Opacity = wordRain ? 1.0 : DisabledAnimationOpacity;
             SetRowEnabled(_wordRainAmountRow, wordRain);
             SetRowEnabled(_wordRainSpeedRow, wordRain);
+            if (_artifactHeader is not null)
+                _artifactHeader.Opacity = artifact ? 1.0 : DisabledAnimationOpacity;
+            SetRowEnabled(_artifactGlitchSpeedRow, artifact);
         }
 
         private static void SetRowEnabled(Border? row, bool enabled)

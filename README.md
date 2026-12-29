@@ -4,11 +4,20 @@ This is a GPU accelerated terminal emulator for Windows 11, running powershell, 
 
 # Releases
 
-[0.9.5](https://github.com/cjones234gh/modterm/releases/tag/v0.9.5) - Link to a binary installer, if you don't want to build from source.
+[1.0](https://github.com/cjones234gh/modterm/releases/tag/v1.0) - Link to a binary installer, if you don't want to build from source.
 
-# To Build from Source
+# To Build from Source (IDE)
 
 Clone this repo. The libghostty native library is restored from NuGet (`RoyalApps.RoyalTerminal.GhosttySharp.Native.Win64`).
 
 Build modterm in Visual Studio with F5, or Cursor AI with F5. x64 is the supported architecture for libghostty.
 
+# To Build from Source (command line):
+
+powershell: dotnet build .\modterm\modterm.csproj /property:Platform=x64
+git-bash: dotnet build ./modterm/modterm.csproj /property:Platform=x64
+
+To launch:
+
+powershell: .\modterm\bin\x64\Debug\net8.0-windows10.0.19041.0\modterm.exe
+git-bash: ./modterm/bin/x64/Debug/net8.0-windows10.0.19041.0/modterm.exe

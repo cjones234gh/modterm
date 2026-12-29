@@ -348,6 +348,7 @@ namespace modterm
                 throw new InvalidDataException("Shell configurations are missing.");
             }
 
+            UserAppConfiguration.EnsureFontSizes(configuration);
             return configuration;
         }
 
@@ -448,7 +449,10 @@ namespace modterm
 
             _mtr.CurrentFont = _uac.TerminalFont;
             _mtr.CurrentControlFont = _uac.LabelFont;
-            _mtr.CurrentFontSize = _uac.TerminalFontSize;
+            _mtr.CurrentFontSize = _uac.TerminalFontSize > 0f ? _uac.TerminalFontSize : 12f;
+            _mtr.CurrentTitleFontSize = _uac.TitleFontSize > 0f
+                ? _uac.TitleFontSize
+                : MathF.Round(_mtr.CurrentFontSize * 0.777f, 1);
             _mtr.CurrentCursorStyle = _uac.TerminalCursor;
             _mtr.SetColorConfiguration(_uac.ThemeConfiguration, this);
             RootGrid.Background = _mtr.GetBackgroundBrush();

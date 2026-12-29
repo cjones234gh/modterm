@@ -54,8 +54,7 @@ namespace modterm
         private string _currentControlFont = BundledFonts.BlexMonoNerdFontFamilyName;
         private string _currentCursorStyle = TerminalCursorStyles.Solid;
         private float _currentFontSize = 12f;
-        private float _controlFontScale = 0.777f;
-        private float _currentControlFontSize = 12f;
+        private float _currentControlFontSize = 9.3f;
         private float _controlPadding = 5f;
         private Color _labelColor;
         private Color _labelBlurColor;
@@ -85,6 +84,8 @@ namespace modterm
         private int _lines = 0;
         private int _columns = 0;
         private float _measuredCharWidth;
+        private float _measuredFontSize;
+        private string? _measuredFontFamily;
 
         private int _leftTextPadding = 5;
         private int _topTextPadding = 28;//33;
@@ -104,6 +105,9 @@ namespace modterm
         private Color? _waterForeground;
         private readonly Color[] _waterAccentColors = new Color[6];
         private Action<CanvasDrawingSession>? _screenEffectMidLayer;
+        private float _artifactIntensity;
+        private ScreenEffectFrame _artifactFrame;
+        private float _artifactGlitchSpeed;
 
         public string CurrentFont 
         { 
@@ -141,8 +145,16 @@ namespace modterm
             set
             {
                 _currentFontSize = value;
-                _currentControlFontSize = CurrentFontSize * _controlFontScale;
                 _currentTextFormat.FontSize = _currentFontSize;
+            }
+        }
+
+        public float CurrentTitleFontSize
+        {
+            get { return _currentControlFontSize; }
+            set
+            {
+                _currentControlFontSize = value > 0f ? value : 9.3f;
                 _currentControlTextFormat.FontSize = _currentControlFontSize;
                 _controlPadding = _currentControlFontSize / 1.75f;
             }
@@ -648,6 +660,37 @@ namespace modterm
         /// </summary>
         public void ResizeToCanvas(double actualWidth, double actualHeight)
         {
+            ResizeToCanvas(actualWidth, actualHeight, force: false);
+        }
+
+        private void RefreshMeasuredFontMetrics(CanvasDrawingSession ds, CanvasControl sender)
+        {
+            if (!ModtermWinInstance.ConPtyTerminal.Started)
+                return;
+
+            EnsureTextFormats();
+            if (_normalTextFormat is null)
+                return;
+
+            bool metricsChanged = _measuredCharWidth <= 0
+                || _measuredFontSize != CurrentFontSize
+                || !string.Equals(_measuredFontFamily, CurrentFont, StringComparison.Ordinal);
+            if (!metricsChanged)
+                return;
+
+            float measuredCharWidth = MeasureCellAdvance(ds, _normalTextFormat);
+            if (measuredCharWidth <= 0 || float.IsNaN(measuredCharWidth) || float.IsInfinity(measuredCharWidth))
+                return;
+
+            _measuredCharWidth = measuredCharWidth;
+            _measuredFontSize = CurrentFontSize;
+            _measuredFontFamily = CurrentFont;
+            _boldAdvanceReady = false;
+            ResizeToCanvas(sender.ActualWidth, sender.ActualHeight, force: true);
+        }
+
+        private void ResizeToCanvas(double actualWidth, double actualHeight, bool force)
+        {
             if (_measuredCharWidth <= 0 || !ModtermWinInstance.ConPtyTerminal.Started)
                 return;
 
@@ -657,7 +700,7 @@ namespace modterm
 
             if (rows <= 0 || cols <= 0)
                 return;
-            if (rows == _lines && cols == _columns)
+            if (!force && rows == _lines && cols == _columns)
                 return;
 
             _lines = rows;
@@ -723,6 +766,8 @@ namespace modterm
                 _lines = measuredRows;
                 _columns = measuredCols;
                 _measuredCharWidth = measuredCharWidth;
+                _measuredFontSize = CurrentFontSize;
+                _measuredFontFamily = CurrentFont;
                 double startLineHeight = CurrentFontSize + _lineHeightPadding;
                 _terminal.Resize(_columns, _lines, (uint)Math.Max(1, _measuredCharWidth), (uint)Math.Max(1, startLineHeight));
                 PushPaletteToEmulator();
@@ -734,13 +779,19 @@ namespace modterm
                 ModtermWinInstance.TryStartCurrentShell(terminal, Lines, Columns);
             }
 
+            RefreshMeasuredFontMetrics(args.DrawingSession, sender);
+
             ScreenEffectFrame screenEffect = ModtermWinInstance.CurrentScreenEffectFrame;
             UserAppConfiguration config = UserAppConfiguration;
             bool drawWater = screenEffect.IsActive && config.AnimationEffect == AnimationEffect.Water;
             bool drawWordRain = screenEffect.IsActive && config.AnimationEffect == AnimationEffect.WordRain;
+            bool drawArtifact = screenEffect.IsActive && config.AnimationEffect == AnimationEffect.ArtifactII;
             _waterForeground = drawWater
                 ? WaterEffect.GetTextColor(config, screenEffect, _outputColor, _waterAccentColors)
                 : null;
+            _artifactIntensity = drawArtifact ? screenEffect.Intensity : 0f;
+            _artifactFrame = drawArtifact ? screenEffect : default;
+            _artifactGlitchSpeed = config.ArtifactGlitchSpeed;
 
             void DrawPage(CanvasDrawingSession pageSession)
             {
@@ -750,6 +801,15 @@ namespace modterm
                 EnsureTextFormats();
                 EnsureBoldAdvanceScale(pageSession);
                 _terminal.Capture(_frame);
+
+                if (drawArtifact)
+                {
+                    ArtifactEffect.FillBackground(
+                        pageSession,
+                        (float)sender.ActualWidth,
+                        (float)sender.ActualHeight,
+                        screenEffect.Intensity);
+                }
 
                 DrawKittyImages(pageSession, pageLineHeight, belowText: true);
                 if (drawWordRain && _measuredCharWidth > 0)
@@ -795,6 +855,17 @@ namespace modterm
             {
                 _waterForeground = null;
                 _screenEffectMidLayer = null;
+                _artifactIntensity = 0f;
+                _artifactFrame = default;
+            }
+
+            if (drawArtifact)
+            {
+                ArtifactEffect.DrawScanlines(
+                    args.DrawingSession,
+                    (float)sender.ActualWidth,
+                    (float)sender.ActualHeight,
+                    screenEffect.Intensity);
             }
 
             _titleBarLabels?.DrawLabels(sender, args.DrawingSession, this);
@@ -841,6 +912,7 @@ namespace modterm
                         fg = water;
                     if (cell.Faint)
                         fg = Color.FromArgb((byte)Math.Max(40, fg.A / 2), fg.R, fg.G, fg.B);
+                    ApplyArtifactColors(cell.Selected, cell.Inverse, ref fg, ref bg, ref bgDefault);
 
                     string runeString = string.IsNullOrEmpty(cell.Text) ? " " : cell.Text;
                     char displayChar = runeString.Length == 1 ? runeString[0] : '\uFFFF';
@@ -937,6 +1009,21 @@ namespace modterm
                 fgDefault = false;
                 bgDefault = false;
             }
+            else if (cell.Inverse)
+            {
+                // SGR 7 swaps the cell's foreground and background. Both sides
+                // resolve to opaque RGB (the capture always carries resolved
+                // colors, defaults included) and the default flags clear so the
+                // block fill is never skipped. ConPTY usually materializes SGR 7
+                // as explicit swapped colors, so this flag only arrives from a
+                // pass-through host.
+                Color glyph = bgDefault ? Color.FromArgb(255, cell.Bg.R, cell.Bg.G, cell.Bg.B) : bg;
+                Color block = Opaque(fg);
+                fg = glyph;
+                bg = block;
+                fgDefault = false;
+                bgDefault = false;
+            }
         }
 
         private void DrawKittyImages(CanvasDrawingSession ds, double lineHeight, bool belowText)
@@ -1025,8 +1112,15 @@ namespace modterm
                 cell = _frame.Cells[row * _frame.Cols + col];
 
             ResolveCapturedCellColors(in cell, out Color fg, out Color bg, out bool fgDefault, out bool bgDefault);
-            Color fill = fgDefault ? _outputColor : fg;
+            // The cursor over an inverse cell renders flipped (dark block, light
+            // letter) so it stays visible against the block; skip the effect's
+            // darkening pass so the light letter survives.
+            bool inverse = !cell.Selected && (cell.Inverse || LooksInverse(fg, bg));
+            ApplyArtifactColors(cell.Selected, inverse, ref fg, ref bg, ref bgDefault);
+            Color fill = fgDefault ? ArtifactAwareOutputColor() : fg;
             Color glyph = bgDefault || bg.A == 0 ? InverseForegroundColor() : bg;
+            if (_artifactIntensity > 0.001f && !inverse)
+                glyph = ArtifactEffect.Blend(glyph, ArtifactEffect.Background, _artifactIntensity);
 
             if (TerminalCursorStyles.IsUnderline(_currentCursorStyle)
                 || _frame.CursorStyle == GhosttyRenderStateCursorVisualStyle.Underline)
@@ -1101,7 +1195,9 @@ namespace modterm
                         hasBackgrounds = true;
                     }
 
-                    bool glowUsesThemeColor = call.ForegroundIsDefault || call.Color == _outputColor;
+                    bool glowUsesThemeColor = _artifactIntensity > 0.001f
+                        || call.ForegroundIsDefault
+                        || call.Color == _outputColor;
                     CanvasDrawingSession glyphDs;
                     if (glowUsesThemeColor)
                     {
@@ -1164,6 +1260,12 @@ namespace modterm
                 glyphGlowSource = coloredGlyphs;
             }
 
+            if (_artifactIntensity > 0.001f)
+            {
+                DrawArtifactGlyphs(hasBackgrounds, backgrounds, hasDefaultGlyphs, defaultGlyphs, hasColoredGlyphs, coloredGlyphs);
+                return;
+            }
+
             if (_screenEffectMidLayer != null)
             {
                 // Backgrounds, then the falling words, then the glow and sharp glyphs.
@@ -1208,6 +1310,98 @@ namespace modterm
 
             _drawSession.DrawImage(
                 output.Sources.Count == 1 ? (ICanvasImage)output.Sources[0] : output);
+        }
+
+        private void DrawArtifactGlyphs(
+            bool hasBackgrounds,
+            ICanvasImage backgrounds,
+            bool hasDefaultGlyphs,
+            ICanvasImage defaultGlyphs,
+            bool hasColoredGlyphs,
+            ICanvasImage coloredGlyphs)
+        {
+            if (hasBackgrounds)
+                _drawSession.DrawImage(backgrounds);
+
+            ICanvasImage? glyphs = null;
+            CompositeEffect? merged = null;
+            if (hasDefaultGlyphs && hasColoredGlyphs)
+            {
+                merged = new CompositeEffect { Mode = CanvasComposite.SourceOver };
+                merged.Sources.Add(defaultGlyphs);
+                merged.Sources.Add(coloredGlyphs);
+                glyphs = merged;
+            }
+            else if (hasDefaultGlyphs)
+            {
+                glyphs = defaultGlyphs;
+            }
+            else if (hasColoredGlyphs)
+            {
+                glyphs = coloredGlyphs;
+            }
+
+            if (glyphs != null)
+            {
+                ArtifactEffect.DrawFringes(_drawSession, glyphs, _artifactFrame, _artifactGlitchSpeed);
+                _drawSession.DrawImage(glyphs);
+            }
+
+            merged?.Dispose();
+        }
+
+        private void ApplyArtifactColors(bool selected, bool inverse, ref Color fg, ref Color bg, ref bool bgDefault)
+        {
+            if (_artifactIntensity <= 0.001f)
+                return;
+
+            if (selected)
+            {
+                fg = ArtifactEffect.Blend(fg, ArtifactEffect.Foreground, _artifactIntensity);
+                bg = ArtifactEffect.Blend(bg.A == 0 ? ArtifactEffect.SelectionBackground : bg, ArtifactEffect.SelectionBackground, _artifactIntensity);
+                bgDefault = false;
+                return;
+            }
+
+            if (inverse || LooksInverse(fg, bg))
+            {
+                // Inverse text stays readable: the glyph goes dark and the block
+                // takes the effect's light phosphor color, so TUI selections
+                // (gitui, btop) remain usable. The green and magenta fringe
+                // copies are tinted from the glyph layer's alpha alone, so the
+                // dark letter keeps its NTSC fringes over the block.
+                fg = ArtifactEffect.Blend(fg, ArtifactEffect.Background, _artifactIntensity);
+                bg = ArtifactEffect.Blend(bg, ArtifactEffect.Foreground, _artifactIntensity);
+                bgDefault = false;
+                return;
+            }
+
+            fg = ArtifactEffect.Blend(fg, ArtifactEffect.Foreground, _artifactIntensity);
+            if (!bgDefault)
+                bg = ArtifactEffect.Blend(bg, ArtifactEffect.Background, _artifactIntensity);
+        }
+
+        /// <summary>
+        /// ConPTY materializes SGR 7 as explicit swapped colors, leaving no flag to
+        /// inspect. A cell reads as inverse when its glyph is clearly darker than a
+        /// clearly bright block: inverted polarity versus the terminal's dark
+        /// background / light text default.
+        /// </summary>
+        private static bool LooksInverse(Color fg, Color bg)
+        {
+            if (bg.A == 0)
+                return false;
+
+            int bgLum = PerceivedLuminance(bg);
+            return bgLum >= 160 && PerceivedLuminance(fg) + 60 <= bgLum;
+        }
+
+        private Color ArtifactAwareOutputColor()
+        {
+            if (_artifactIntensity <= 0.001f)
+                return _outputColor;
+
+            return ArtifactEffect.Blend(_outputColor, ArtifactEffect.Foreground, _artifactIntensity);
         }
 
         private void DrawCompositeLayer(EffectDisposer effects, Action<CompositeEffect> addSources)

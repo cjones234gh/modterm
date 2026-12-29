@@ -21,6 +21,8 @@ namespace modterm
         private string _labelFont = string.Empty;
         public float TerminalFontSize { get => _terminalFontSize; set { _terminalFontSize = value; OnPropertyChanged(nameof(TerminalFontSize)); } }
         private float _terminalFontSize;
+        public float TitleFontSize { get => _titleFontSize; set { _titleFontSize = value; OnPropertyChanged(nameof(TitleFontSize)); } }
+        private float _titleFontSize;
         public Shell TerminalShell { get => _terminalShell; set { _terminalShell = value; OnPropertyChanged(nameof(TerminalShell)); } }
         private Shell _terminalShell = null!;
         public string TerminalCursor { get => _terminalCursor; set { _terminalCursor = value; OnPropertyChanged(nameof(TerminalCursor)); } }
@@ -141,6 +143,32 @@ namespace modterm
         }
         private float _wordRainSpeed = 20f;
 
+        /// <summary>Artifact ][: how quickly the green and magenta fringe copies drift, in DIPs per second.</summary>
+        public float ArtifactGlitchSpeed
+        {
+            get => _artifactGlitchSpeed;
+            set
+            {
+                if (_artifactGlitchSpeed == value)
+                    return;
+                _artifactGlitchSpeed = value;
+                OnPropertyChanged(nameof(ArtifactGlitchSpeed));
+            }
+        }
+        private float _artifactGlitchSpeed;
+
+        /// <summary>
+        /// Fills font sizes missing from older configuration files.
+        /// Title size previously tracked terminal size at 0.777.
+        /// </summary>
+        public static void EnsureFontSizes(UserAppConfiguration configuration)
+        {
+            if (configuration.TerminalFontSize <= 0f)
+                configuration.TerminalFontSize = 12f;
+            if (configuration.TitleFontSize <= 0f)
+                configuration.TitleFontSize = MathF.Round(configuration.TerminalFontSize * 0.777f, 1);
+        }
+
         public static bool IsAnimationProperty(string? propertyName) =>
             propertyName is nameof(IsAnimationEnabled)
                 or nameof(AnimationWaitSeconds)
@@ -149,7 +177,8 @@ namespace modterm
                 or nameof(WaterMaxDisplacement)
                 or nameof(WaterColorSpeed)
                 or nameof(WordRainAmount)
-                or nameof(WordRainSpeed);
+                or nameof(WordRainSpeed)
+                or nameof(ArtifactGlitchSpeed);
 
         /// <summary>
         /// Copies animation settings that were previously stored on the embedded theme.

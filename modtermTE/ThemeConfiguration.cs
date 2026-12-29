@@ -38,5 +38,6 @@ namespace modtermTE
     {
         Water = 0,
         WordRain = 1,
+        ArtifactII = 2,
     }
 }
