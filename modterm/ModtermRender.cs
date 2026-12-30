@@ -912,7 +912,7 @@ namespace modterm
                         fg = water;
                     if (cell.Faint)
                         fg = Color.FromArgb((byte)Math.Max(40, fg.A / 2), fg.R, fg.G, fg.B);
-                    ApplyArtifactColors(cell.Selected, cell.Inverse, ref fg, ref bg, ref bgDefault);
+                    ApplyArtifactColors(cell.Selected, ref fg, ref bg, ref fgDefault, ref bgDefault);
 
                     string runeString = string.IsNullOrEmpty(cell.Text) ? " " : cell.Text;
                     char displayChar = runeString.Length == 1 ? runeString[0] : '\uFFFF';
@@ -1112,14 +1112,14 @@ namespace modterm
                 cell = _frame.Cells[row * _frame.Cols + col];
 
             ResolveCapturedCellColors(in cell, out Color fg, out Color bg, out bool fgDefault, out bool bgDefault);
-            // The cursor over an inverse cell renders flipped (dark block, light
-            // letter) so it stays visible against the block; skip the effect's
-            // darkening pass so the light letter survives.
-            bool inverse = !cell.Selected && (cell.Inverse || LooksInverse(fg, bg));
-            ApplyArtifactColors(cell.Selected, inverse, ref fg, ref bg, ref bgDefault);
+            // A cursor over a highlighted or inverse cell renders flipped (dark
+            // block, light letter) so it stays visible against the block; skip
+            // the effect's darkening pass so the light letter survives.
+            bool blocked = !cell.Selected && !bgDefault;
+            ApplyArtifactColors(cell.Selected, ref fg, ref bg, ref fgDefault, ref bgDefault);
             Color fill = fgDefault ? ArtifactAwareOutputColor() : fg;
             Color glyph = bgDefault || bg.A == 0 ? InverseForegroundColor() : bg;
-            if (_artifactIntensity > 0.001f && !inverse)
+            if (_artifactIntensity > 0.001f && !blocked)
                 glyph = ArtifactEffect.Blend(glyph, ArtifactEffect.Background, _artifactIntensity);
 
             if (TerminalCursorStyles.IsUnderline(_currentCursorStyle)
@@ -1350,7 +1350,12 @@ namespace modterm
             merged?.Dispose();
         }
 
-        private void ApplyArtifactColors(bool selected, bool inverse, ref Color fg, ref Color bg, ref bool bgDefault)
+        private void ApplyArtifactColors(
+            bool selected,
+            ref Color fg,
+            ref Color bg,
+            ref bool fgDefault,
+            ref bool bgDefault)
         {
             if (_artifactIntensity <= 0.001f)
                 return;
@@ -1363,37 +1368,24 @@ namespace modterm
                 return;
             }
 
-            if (inverse || LooksInverse(fg, bg))
+            if (!bgDefault)
             {
-                // Inverse text stays readable: the glyph goes dark and the block
-                // takes the effect's light phosphor color, so TUI selections
-                // (gitui, btop) remain usable. The green and magenta fringe
-                // copies are tinted from the glyph layer's alpha alone, so the
-                // dark letter keeps its NTSC fringes over the block.
+                // Highlighted or inverted cell: an explicit, non-default
+                // background (this also covers materialized SGR 7, which
+                // ConPTY delivers as swapped colors). The glyph goes dark and
+                // the block takes the effect's light phosphor color, so TUI
+                // selections (gitui, btop, lazygit) stay usable. The glyph is
+                // no longer the theme color, so the default flag clears too.
+                // The green and magenta fringe copies are tinted from the
+                // glyph layer's alpha alone, so the dark letter keeps its NTSC
+                // fringes over the block.
                 fg = ArtifactEffect.Blend(fg, ArtifactEffect.Background, _artifactIntensity);
                 bg = ArtifactEffect.Blend(bg, ArtifactEffect.Foreground, _artifactIntensity);
-                bgDefault = false;
+                fgDefault = false;
                 return;
             }
 
             fg = ArtifactEffect.Blend(fg, ArtifactEffect.Foreground, _artifactIntensity);
-            if (!bgDefault)
-                bg = ArtifactEffect.Blend(bg, ArtifactEffect.Background, _artifactIntensity);
-        }
-
-        /// <summary>
-        /// ConPTY materializes SGR 7 as explicit swapped colors, leaving no flag to
-        /// inspect. A cell reads as inverse when its glyph is clearly darker than a
-        /// clearly bright block: inverted polarity versus the terminal's dark
-        /// background / light text default.
-        /// </summary>
-        private static bool LooksInverse(Color fg, Color bg)
-        {
-            if (bg.A == 0)
-                return false;
-
-            int bgLum = PerceivedLuminance(bg);
-            return bgLum >= 160 && PerceivedLuminance(fg) + 60 <= bgLum;
         }
 
         private Color ArtifactAwareOutputColor()
