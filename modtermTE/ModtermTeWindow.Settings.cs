@@ -44,6 +44,9 @@ namespace modtermTE
         private Border? _wordRainSpeedRow;
         private TextBlock? _artifactHeader;
         private Border? _artifactGlitchSpeedRow;
+        private TextBlock? _flareHeader;
+        private Border? _flareDriftSpeedRow;
+        private Border? _flareGlowRow;
         private bool _settingsUiReady;
         private const double DisabledAnimationOpacity = 0.4;
 
@@ -52,6 +55,7 @@ namespace modtermTE
             new(AnimationEffect.Water, "Water"),
             new(AnimationEffect.WordRain, "Word Rain"),
             new(AnimationEffect.ArtifactII, "Artifact ]["),
+            new(AnimationEffect.AnamorphicFlare, "Anamorphic Flare"),
         };
         private bool _showConfigLoadFailureDialog;
         private string _configLoadFailureMessage = string.Empty;
@@ -821,6 +825,23 @@ namespace modtermTE
                     _configuration.ArtifactGlitchSpeed = (float)value;
                 }));
             SettingsPanel.Children.Add(_artifactGlitchSpeedRow);
+
+            _flareHeader = CreateSubsectionHeader("Anamorphic Flare");
+            SettingsPanel.Children.Add(_flareHeader);
+            _flareDriftSpeedRow = CreateSettingRow(
+                "Drift Speed",
+                CreateAnimationNumber(_configuration.FlareDriftSpeed, 0, 120, 1, 10, "px per second", value =>
+                {
+                    _configuration.FlareDriftSpeed = (float)value;
+                }));
+            SettingsPanel.Children.Add(_flareDriftSpeedRow);
+            _flareGlowRow = CreateSettingRow(
+                "Glow",
+                CreateAnimationNumber(_configuration.FlareGlow, 0, 100, 1, 10, "%", value =>
+                {
+                    _configuration.FlareGlow = (float)value;
+                }));
+            SettingsPanel.Children.Add(_flareGlowRow);
         }
 
         private void OnAnimationEnabledChanged(bool enabled)
@@ -852,6 +873,7 @@ namespace modtermTE
             bool water = enabled && _configuration.AnimationEffect == AnimationEffect.Water;
             bool wordRain = enabled && _configuration.AnimationEffect == AnimationEffect.WordRain;
             bool artifact = enabled && _configuration.AnimationEffect == AnimationEffect.ArtifactII;
+            bool flare = enabled && _configuration.AnimationEffect == AnimationEffect.AnamorphicFlare;
             SetRowEnabled(_animationWaitTimeRow, enabled && !_configuration.IsAnimationAlwaysOn);
             if (_animationAlwaysOnCheckBox is not null)
                 _animationAlwaysOnCheckBox.IsEnabled = enabled;
@@ -867,6 +889,10 @@ namespace modtermTE
             if (_artifactHeader is not null)
                 _artifactHeader.Opacity = artifact ? 1.0 : DisabledAnimationOpacity;
             SetRowEnabled(_artifactGlitchSpeedRow, artifact);
+            if (_flareHeader is not null)
+                _flareHeader.Opacity = flare ? 1.0 : DisabledAnimationOpacity;
+            SetRowEnabled(_flareDriftSpeedRow, flare);
+            SetRowEnabled(_flareGlowRow, flare);
         }
 
         private static void SetRowEnabled(Border? row, bool enabled)

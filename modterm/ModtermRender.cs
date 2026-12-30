@@ -786,6 +786,7 @@ namespace modterm
             bool drawWater = screenEffect.IsActive && config.AnimationEffect == AnimationEffect.Water;
             bool drawWordRain = screenEffect.IsActive && config.AnimationEffect == AnimationEffect.WordRain;
             bool drawArtifact = screenEffect.IsActive && config.AnimationEffect == AnimationEffect.ArtifactII;
+            bool drawFlare = screenEffect.IsActive && config.AnimationEffect == AnimationEffect.AnamorphicFlare;
             _waterForeground = drawWater
                 ? WaterEffect.GetTextColor(config, screenEffect, _outputColor, _waterAccentColors)
                 : null;
@@ -845,6 +846,22 @@ namespace modterm
                         DrawPage(pageSession);
 
                     WaterEffect.Draw(args.DrawingSession, page, screenEffect, config);
+                }
+                else if (drawFlare)
+                {
+                    // The flare is an overlay on the finished page, so the page
+                    // is recorded first and the light is screened over it.
+                    using var page = new CanvasCommandList(sender);
+                    using (var pageSession = page.CreateDrawingSession())
+                        DrawPage(pageSession);
+
+                    AnamorphicFlareEffect.Draw(
+                        args.DrawingSession,
+                        page,
+                        (float)sender.ActualWidth,
+                        (float)sender.ActualHeight,
+                        screenEffect,
+                        config);
                 }
                 else
                 {

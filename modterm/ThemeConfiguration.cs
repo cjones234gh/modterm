@@ -39,5 +39,6 @@ namespace modterm
         Water = 0,
         WordRain = 1,
         ArtifactII = 2,
+        AnamorphicFlare = 3,
     }
 }

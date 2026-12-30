@@ -154,6 +154,34 @@ namespace modtermTE
         }
         private float _artifactGlitchSpeed;
 
+        /// <summary>Anamorphic Flare: how quickly the flare highlight wanders across the screen.</summary>
+        public float FlareDriftSpeed
+        {
+            get => _flareDriftSpeed;
+            set
+            {
+                if (_flareDriftSpeed == value)
+                    return;
+                _flareDriftSpeed = value;
+                OnPropertyChanged(nameof(FlareDriftSpeed));
+            }
+        }
+        private float _flareDriftSpeed = 24f;
+
+        /// <summary>Anamorphic Flare: overall brightness of the flare, in percent.</summary>
+        public float FlareGlow
+        {
+            get => _flareGlow;
+            set
+            {
+                if (_flareGlow == value)
+                    return;
+                _flareGlow = value;
+                OnPropertyChanged(nameof(FlareGlow));
+            }
+        }
+        private float _flareGlow = 70f;
+
         /// <summary>
         /// Fills font sizes missing from older configuration files.
         /// Title size previously tracked terminal size at 0.777.
@@ -175,7 +203,9 @@ namespace modtermTE
                 or nameof(WaterColorSpeed)
                 or nameof(WordRainAmount)
                 or nameof(WordRainSpeed)
-                or nameof(ArtifactGlitchSpeed);
+                or nameof(ArtifactGlitchSpeed)
+                or nameof(FlareDriftSpeed)
+                or nameof(FlareGlow);
 
         /// <summary>
         /// Copies animation settings that were previously stored on the embedded theme.
