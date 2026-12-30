@@ -158,7 +158,6 @@ namespace modterm
         private DispatcherQueueTimer? _screenEffectFrameTimer;
         private DateTime _lastUserInputUtc = DateTime.UtcNow;
         private Windows.Foundation.Point _lastIdlePointerPosition;
-        private bool _isWindowActive = true;
         private bool _screenEffectRunning;
         private bool _screenEffectFadingOut;
         private float _screenEffectIntensity;
@@ -225,18 +224,20 @@ namespace modterm
 
         private void OnScreenEffectWindowActivationChanged(bool isActive)
         {
-            _isWindowActive = isActive;
-            if (isActive)
-                _lastUserInputUtc = DateTime.UtcNow;
-
             if (IsAnimationAlwaysOn)
             {
                 // Keep drawing while the window is in the background.
                 StartScreenEffect();
+                return;
             }
-            else if (!isActive)
+
+            if (isActive)
             {
-                EndScreenEffect();
+                // Coming back to the window is user activity: stop an idle-triggered run
+                // and restart the wait clock.
+                _lastUserInputUtc = DateTime.UtcNow;
+                if (_screenEffectRunning)
+                    EndScreenEffect();
             }
         }
 
@@ -286,7 +287,7 @@ namespace modterm
                 return;
             }
 
-            if (!_isWindowActive || !config.IsAnimationEnabled || _screenEffectRunning)
+            if (!config.IsAnimationEnabled || _screenEffectRunning)
                 return;
 
             var waitTime = TimeSpan.FromSeconds(Math.Max(1f, config.AnimationWaitSeconds));
