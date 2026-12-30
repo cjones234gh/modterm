@@ -36,15 +36,11 @@ namespace modtermTE
         private Border? _animationWaitTimeRow;
         private Border? _animationEffectRow;
         private ComboBox? _animationEffectCombo;
-        private TextBlock? _waterHeader;
         private Border? _waterDisplacementRow;
         private Border? _waterColorSpeedRow;
-        private TextBlock? _wordRainHeader;
         private Border? _wordRainAmountRow;
         private Border? _wordRainSpeedRow;
-        private TextBlock? _artifactHeader;
         private Border? _artifactGlitchSpeedRow;
-        private TextBlock? _flareHeader;
         private Border? _flareDriftSpeedRow;
         private Border? _flareGlowRow;
         private bool _settingsUiReady;
@@ -782,8 +778,6 @@ namespace modtermTE
             _animationEffectRow = CreateSettingRow("Animation effect", _animationEffectCombo);
             SettingsPanel.Children.Add(_animationEffectRow);
 
-            _waterHeader = CreateSubsectionHeader("Water");
-            SettingsPanel.Children.Add(_waterHeader);
             _waterDisplacementRow = CreateSettingRow(
                 "Max Displacement",
                 CreateAnimationNumber(_configuration.WaterMaxDisplacement, 0, 200, 2, 10, "px", value =>
@@ -799,8 +793,6 @@ namespace modtermTE
                 }));
             SettingsPanel.Children.Add(_waterColorSpeedRow);
 
-            _wordRainHeader = CreateSubsectionHeader("Word Rain");
-            SettingsPanel.Children.Add(_wordRainHeader);
             _wordRainAmountRow = CreateSettingRow(
                 "Rain Amount",
                 CreateAnimationNumber(_configuration.WordRainAmount, 1, 20, 1, 3, "words at a time", value =>
@@ -816,8 +808,6 @@ namespace modtermTE
                 }));
             SettingsPanel.Children.Add(_wordRainSpeedRow);
 
-            _artifactHeader = CreateSubsectionHeader("Artifact ][");
-            SettingsPanel.Children.Add(_artifactHeader);
             _artifactGlitchSpeedRow = CreateSettingRow(
                 "Glitch Speed",
                 CreateAnimationNumber(_configuration.ArtifactGlitchSpeed, 0, 40, 1, 4, "px per second", value =>
@@ -826,8 +816,6 @@ namespace modtermTE
                 }));
             SettingsPanel.Children.Add(_artifactGlitchSpeedRow);
 
-            _flareHeader = CreateSubsectionHeader("Anamorphic Flare");
-            SettingsPanel.Children.Add(_flareHeader);
             _flareDriftSpeedRow = CreateSettingRow(
                 "Speed",
                 CreateAnimationNumber(_configuration.FlareDriftSpeed, 0.33, 8, 0.33, 1, "", value =>
@@ -870,29 +858,36 @@ namespace modtermTE
                 return;
 
             bool enabled = _configuration.IsAnimationEnabled;
-            bool water = enabled && _configuration.AnimationEffect == AnimationEffect.Water;
-            bool wordRain = enabled && _configuration.AnimationEffect == AnimationEffect.WordRain;
-            bool artifact = enabled && _configuration.AnimationEffect == AnimationEffect.ArtifactII;
-            bool flare = enabled && _configuration.AnimationEffect == AnimationEffect.AnamorphicFlare;
+            bool water = _configuration.AnimationEffect == AnimationEffect.Water;
+            bool wordRain = _configuration.AnimationEffect == AnimationEffect.WordRain;
+            bool artifact = _configuration.AnimationEffect == AnimationEffect.ArtifactII;
+            bool flare = _configuration.AnimationEffect == AnimationEffect.AnamorphicFlare;
             SetRowEnabled(_animationWaitTimeRow, enabled && !_configuration.IsAnimationAlwaysOn);
             if (_animationAlwaysOnCheckBox is not null)
                 _animationAlwaysOnCheckBox.IsEnabled = enabled;
             SetRowEnabled(_animationEffectRow, enabled);
-            if (_waterHeader is not null)
-                _waterHeader.Opacity = water ? 1.0 : DisabledAnimationOpacity;
-            SetRowEnabled(_waterDisplacementRow, water);
-            SetRowEnabled(_waterColorSpeedRow, water);
-            if (_wordRainHeader is not null)
-                _wordRainHeader.Opacity = wordRain ? 1.0 : DisabledAnimationOpacity;
-            SetRowEnabled(_wordRainAmountRow, wordRain);
-            SetRowEnabled(_wordRainSpeedRow, wordRain);
-            if (_artifactHeader is not null)
-                _artifactHeader.Opacity = artifact ? 1.0 : DisabledAnimationOpacity;
-            SetRowEnabled(_artifactGlitchSpeedRow, artifact);
-            if (_flareHeader is not null)
-                _flareHeader.Opacity = flare ? 1.0 : DisabledAnimationOpacity;
-            SetRowEnabled(_flareDriftSpeedRow, flare);
-            SetRowEnabled(_flareGlowRow, flare);
+            SetRowVisible(_waterDisplacementRow, water);
+            SetRowVisible(_waterColorSpeedRow, water);
+            SetRowEnabled(_waterDisplacementRow, enabled && water);
+            SetRowEnabled(_waterColorSpeedRow, enabled && water);
+            SetRowVisible(_wordRainAmountRow, wordRain);
+            SetRowVisible(_wordRainSpeedRow, wordRain);
+            SetRowEnabled(_wordRainAmountRow, enabled && wordRain);
+            SetRowEnabled(_wordRainSpeedRow, enabled && wordRain);
+            SetRowVisible(_artifactGlitchSpeedRow, artifact);
+            SetRowEnabled(_artifactGlitchSpeedRow, enabled && artifact);
+            SetRowVisible(_flareDriftSpeedRow, flare);
+            SetRowVisible(_flareGlowRow, flare);
+            SetRowEnabled(_flareDriftSpeedRow, enabled && flare);
+            SetRowEnabled(_flareGlowRow, enabled && flare);
+        }
+
+        private static void SetRowVisible(Border? row, bool visible)
+        {
+            if (row is null)
+                return;
+
+            row.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private static void SetRowEnabled(Border? row, bool enabled)
@@ -966,16 +961,6 @@ namespace modtermTE
             panel.Children.Add(box);
             panel.Children.Add(unitsText);
             return panel;
-        }
-
-        private TextBlock CreateSubsectionHeader(string text)
-        {
-            return new TextBlock
-            {
-                Text = text,
-                Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
-                Margin = new Thickness(0, 16, 0, 4)
-            };
         }
 
         private sealed record AnimationEffectOption(AnimationEffect Effect, string Label);
