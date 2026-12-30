@@ -14,10 +14,12 @@ Build modterm in Visual Studio with F5, or Cursor AI with F5. x64 is the support
 
 # To Build from Source (command line):
 
-powershell: dotnet build .\modterm\modterm.csproj /property:Platform=x64
-git-bash: dotnet build ./modterm/modterm.csproj /property:Platform=x64
+powershell: `dotnet build .\modterm\modterm.csproj /property:Platform=x64`
+
+git-bash: `dotnet build ./modterm/modterm.csproj /property:Platform=x64`
 
 To launch:
 
-powershell: .\modterm\bin\x64\Debug\net8.0-windows10.0.19041.0\modterm.exe
-git-bash: ./modterm/bin/x64/Debug/net8.0-windows10.0.19041.0/modterm.exe
+powershell: `.\modterm\bin\x64\Debug\net8.0-windows10.0.19041.0\modterm.exe`
+
+git-bash: `./modterm/bin/x64/Debug/net8.0-windows10.0.19041.0/modterm.exe`
