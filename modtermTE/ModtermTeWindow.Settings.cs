@@ -829,8 +829,8 @@ namespace modtermTE
             _flareHeader = CreateSubsectionHeader("Anamorphic Flare");
             SettingsPanel.Children.Add(_flareHeader);
             _flareDriftSpeedRow = CreateSettingRow(
-                "Drift Speed",
-                CreateAnimationNumber(_configuration.FlareDriftSpeed, 0, 120, 1, 10, "px per second", value =>
+                "Speed",
+                CreateAnimationNumber(_configuration.FlareDriftSpeed, 0.33, 8, 0.33, 1, "", value =>
                 {
                     _configuration.FlareDriftSpeed = (float)value;
                 }));

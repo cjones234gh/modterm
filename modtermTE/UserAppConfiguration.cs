@@ -154,7 +154,7 @@ namespace modtermTE
         }
         private float _artifactGlitchSpeed;
 
-        /// <summary>Anamorphic Flare: how quickly the flare highlight wanders across the screen.</summary>
+        /// <summary>Anamorphic Flare: drift multiplier for the flare highlight. 1 is the reference wander rate; the slowest is a third of it.</summary>
         public float FlareDriftSpeed
         {
             get => _flareDriftSpeed;
@@ -166,7 +166,7 @@ namespace modtermTE
                 OnPropertyChanged(nameof(FlareDriftSpeed));
             }
         }
-        private float _flareDriftSpeed = 24f;
+        private float _flareDriftSpeed = 1f;
 
         /// <summary>Anamorphic Flare: overall brightness of the flare, in percent.</summary>
         public float FlareGlow
@@ -180,7 +180,7 @@ namespace modtermTE
                 OnPropertyChanged(nameof(FlareGlow));
             }
         }
-        private float _flareGlow = 70f;
+        private float _flareGlow = 80f;
 
         /// <summary>
         /// Fills font sizes missing from older configuration files.

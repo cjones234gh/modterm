@@ -22,6 +22,9 @@ namespace modterm
     /// smeared by a directional blur, which is how the wide thin anamorphic
     /// line is actually formed in camera. Shape alphas stay at their base
     /// strength and the fade, glow and breathing ride on one opacity pass.
+    /// The beam periodically shrinks to a needle-thin spike and swells back
+    /// out to full bleed, while the core pulses subtly from a circle toward
+    /// an oval stretched along the beam.
     /// </remarks>
     internal static class AnamorphicFlareEffect
     {
@@ -54,18 +57,28 @@ namespace modterm
                 return;
 
             // Slow lissajous wander around center, like a highlight drifting
-            // across a dark set. Drift speed only changes how fast it wanders.
-            float rate = 0.10f + Math.Max(0f, config.FlareDriftSpeed) * 0.006f;
+            // across a dark set. Drift is a unitless multiplier: 1 is the
+            // reference wander rate, and the range dips to a third of it.
+            float drift = Math.Clamp(config.FlareDriftSpeed, 0.33f, 8f);
+            float rate = drift * 0.106f;
             float lx = width * 0.5f + (width * 0.16f) * MathF.Sin(t * rate + 0.7f);
             float ly = height * 0.5f + (height * 0.10f) * MathF.Sin(t * rate * 0.83f);
+
+            // Beam lifecycle: the streak periodically shrinks down to a
+            // needle and swells back out to full bleed. The slow cycle is
+            // eased at both ends so it rests at full width and collapses
+            // with a quick flick.
+            float beam = 0.5f + 0.5f * MathF.Sin(t * 0.35f + 1.9f);
+            beam = beam * beam * (3f - 2f * beam);
+            float beamScale = 0.12f + 0.88f * beam;
 
             using var flare = new CanvasCommandList(ds);
             using (var fs = flare.CreateDrawingSession())
             {
                 DrawVeil(fs, lx, ly, width, height);
-                DrawStreaks(fs, lx, ly, width, t);
+                DrawStreaks(fs, lx, ly, width, t, beamScale);
                 DrawGhosts(fs, lx, ly, t);
-                DrawCore(fs, lx, ly);
+                DrawCore(fs, lx, ly, t);
             }
 
             using var fade = new OpacityEffect { Source = flare, Opacity = energy };
@@ -97,10 +110,10 @@ namespace modterm
         /// The signature anamorphic streak: a wide soft band plus a thin bright
         /// filament stretched past the frame edges.
         /// </summary>
-        private static void DrawStreaks(CanvasDrawingSession fs, float lx, float ly, float width, float t)
+        private static void DrawStreaks(CanvasDrawingSession fs, float lx, float ly, float width, float t, float beamScale)
         {
-            float bandWidth = width * 1.5f;
-            float bandHeight = 70f + 10f * MathF.Sin(t * 0.6f);
+            float bandWidth = width * 1.5f * beamScale;
+            float bandHeight = (70f + 10f * MathF.Sin(t * 0.6f)) * (0.55f + 0.45f * beamScale);
             fs.FillEllipse(
                 lx - (bandWidth * 0.5f), ly - (bandHeight * 0.5f), bandWidth, bandHeight,
                 Radial(fs, lx, ly, bandWidth * 0.5f, bandHeight * 0.5f,
@@ -117,12 +130,15 @@ namespace modterm
                 dds.FillEllipse(0f, 0f, dotWidth, dotHeight, WithAlpha(StreakCore, 1f));
             // Stretch past the frame on both sides: the light wanders up to
             // 16% of the width off-center, so the filament has to over-cover
-            // or its tapered end would show inside the frame.
-            float stretch = (width * 1.4f) / dotWidth;
+            // or its tapered end would show inside the frame. When the beam
+            // shrinks, the filament thins with it into a needle, so the
+            // collapsed beam is a sharp thin spike rather than a blunt dash.
+            float stretch = (width * 1.4f * beamScale) / dotWidth;
+            float needle = 0.35f + 0.65f * beamScale;
             using var move = new Transform2DEffect
             {
                 Source = dot,
-                TransformMatrix = Matrix3x2.CreateScale(stretch, 1f, new Vector2(dotWidth * 0.5f, dotHeight * 0.5f))
+                TransformMatrix = Matrix3x2.CreateScale(stretch, needle, new Vector2(dotWidth * 0.5f, dotHeight * 0.5f))
             };
             using var smear = new DirectionalBlurEffect
             {
@@ -182,32 +198,43 @@ namespace modterm
                     new CanvasGradientStop(1f, WithAlpha(Hot, 0f))));
         }
 
-        /// <summary>The source itself: a gaussian bloom around a hot white center.</summary>
-        private static void DrawCore(CanvasDrawingSession fs, float lx, float ly)
+        /// <summary>
+        /// The source itself: a gaussian bloom around a hot white center.
+        /// The core pulses subtly from a circle toward an oval stretched
+        /// along the beam, and back.
+        /// </summary>
+        private static void DrawCore(CanvasDrawingSession fs, float lx, float ly, float t)
         {
+            float pulse = 0.5f + 0.5f * MathF.Sin(t * 0.55f + 0.6f);
+
             const float spark = 18f;
+            float bloomSize = spark * (1f + 0.10f * pulse);
             using var dot = new CanvasCommandList(fs);
             using (var sds = dot.CreateDrawingSession())
-                sds.FillEllipse(0f, 0f, spark, spark, WithAlpha(Hot, 1f));
+                sds.FillEllipse(0f, 0f, bloomSize, bloomSize, WithAlpha(Hot, 1f));
             using var bloom = new GaussianBlurEffect
             {
                 Source = dot,
                 BlurAmount = 9f,
                 Optimization = EffectOptimization.Speed
             };
-            fs.DrawImage(bloom, lx - (spark * 0.5f), ly - (spark * 0.5f));
+            fs.DrawImage(bloom, lx - bloomSize * 0.5f, ly - bloomSize * 0.5f);
 
             // Blue halo the hot center sits in, like light scattering in the barrel.
+            float haloX = 85f * (1f + 0.14f * pulse);
+            float haloY = 75f * (1f - 0.07f * pulse);
             fs.FillEllipse(
-                lx - 85f, ly - 75f, 170f, 150f,
-                Radial(fs, lx, ly, 85f, 75f,
+                lx - haloX, ly - haloY, haloX * 2f, haloY * 2f,
+                Radial(fs, lx, ly, haloX, haloY,
                     new CanvasGradientStop(0f, WithAlpha(Hot, 0.45f)),
                     new CanvasGradientStop(0.4f, WithAlpha(StreakBand, 0.18f)),
                     new CanvasGradientStop(1f, WithAlpha(StreakBand, 0f))));
 
+            float coreX = 45f * (1f + 0.18f * pulse);
+            float coreY = 40f * (1f - 0.10f * pulse);
             fs.FillEllipse(
-                lx - 45f, ly - 40f, 90f, 80f,
-                Radial(fs, lx, ly, 45f, 40f,
+                lx - coreX, ly - coreY, coreX * 2f, coreY * 2f,
+                Radial(fs, lx, ly, coreX, coreY,
                     new CanvasGradientStop(0f, WithAlpha(Hot, 1f)),
                     new CanvasGradientStop(0.3f, WithAlpha(Hot, 0.85f)),
                     new CanvasGradientStop(0.6f, WithAlpha(Color.FromArgb(255, 150, 200, 255), 0.35f)),
